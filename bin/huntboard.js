@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import os from 'node:os';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -49,8 +50,16 @@ async function start(store, extra) {
   const { serve } = await import('../src/server.js');
   const { Scheduler } = await import('../src/scheduler.js');
   const scheduler = new Scheduler(store);
-  await serve(store, Number(o.port), extra, scheduler);
-  if (!extra.demo) { scheduler.begin(); const { Online } = await import('../src/online.js'); new Online(store, APP, scheduler).begin(); }
+  const { Telegram, reportText } = await import('../src/telegram.js'); const telegram = new Telegram(store);
+  await serve(store, Number(o.port), extra, scheduler, telegram);
+  if (!extra.demo) { scheduler.begin(); const { Online } = await import('../src/online.js'); const online = new Online(store, APP, scheduler); online.begin();
+    scheduler.onFinish = (run) => {
+      const { name, state, summary: s } = run;
+      telegram.send(reportText(run, online.config?.url)).catch((e) => console.error('Telegram:', e.message));
+      if (online.config?.url) online.publish().catch((e) => console.error('Online copy:', e.message));
+      if (process.platform === 'darwin' && s) execFile('osascript', ['-e', 'on run a', '-e', 'display notification (item 2 of a) with title (item 1 of a)', '-e', 'end run',
+        `Huntboard: ${name} run ${state === 'done' ? 'finished' : state}`, `${s.sent.length} sent, ${s.rejected.length} rejected, ${s.progress.length} moved forward, ${s.tasks.length} need you`], () => {});
+    }; }
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { scheduler.end(); setTimeout(() => process.exit(0), 300); });
   console.log(`${store.config.title}: http://localhost:${o.port}`);
 }

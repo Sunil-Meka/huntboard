@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { today } from './parse.js';
+import { today, PROGRESS } from './parse.js';
 
 export const MODES = { full: 'Find and apply', fulltime: 'Full-time only', contract: 'Contract only', replies: 'Check replies only' };
 const GRACE_MIN = 60; // a run still starts if the computer wakes up within an hour of its time
@@ -13,7 +13,7 @@ const PROMPTS = {
   contract: 'Run the job search routine in INSTRUCTIONS.md for contract jobs only. Submit at most {target} applications.',
   replies: 'Check for replies and update the status of each application, as INSTRUCTIONS.md describes. Do not apply to anything.',
 };
-const TAIL = '\n\nThis is a scheduled run and nobody is watching. Do not wait for answers: record anything the person must do as a task on the board and move on. The number above is a ceiling, not a quota. Finish with a short report.';
+const TAIL = '\n\nThis is a scheduled run and nobody is watching. Do not wait for answers: record anything the person must do as a task on the board and move on. The number above is a ceiling, not a quota. Finish with a short report under these headings, leaving out empty ones: Needs you, Interviews and replies, Rejections, Follow-ups due, Sent (company, role, place, pay), Why fewer than the target. Say plainly if a step was skipped or failed.';
 export const DEFAULT_SCHEDULE = {
   enabled: false, assistant: 'claude', unattended: false, browser: true, maxHours: 3, dailyLimit: 25, savedAt: 0,
   runs: [
@@ -80,6 +80,8 @@ export class Scheduler {
     store.db.exec(`create table if not exists runs(id integer primary key, slot text unique, name text, mode text, target integer, started integer, ended integer,
       state text, submitted integer default 0, report text default '')`);
     this.logs = path.join(store.dataDir, 'runs'); fs.mkdirSync(this.logs, { recursive: true });
+    if (!store.all('pragma table_info(runs)').some((c) => c.name === 'summary')) store.run('alter table runs add column summary text');
+    this.onFinish = () => {};
     if (!readOnly) store.run("update runs set state='stopped', ended=?, report='The board was restarted during this run.' where state='running'", Date.now());
   }
   get settings() { return { ...DEFAULT_SCHEDULE, ...JSON.parse(this.store.get("select value from meta where key='schedule'")?.value ?? '{}') }; }
@@ -87,12 +89,24 @@ export class Scheduler {
   state() {
     const s = this.settings;
     return { ...s, modes: MODES, next: nextRun(s), appliedToday: this.appliedToday(), installed: { claude: !!this.find('claude'), codex: !!this.find('codex') },
-      history: this.store.all('select id,name,mode,target,started,ended,state,submitted,report from runs order by id desc limit 30') };
+      history: this.store.all('select id,name,mode,target,started,ended,state,submitted,report,summary from runs order by id desc limit 30').map((r) => ({ ...r, summary: r.summary ? JSON.parse(r.summary) : null })) };
   }
   appliedToday() { return this.store.get('select count(*) n from applications where date=?', today()).n; }
   record(slot, r, state, report) {
     this.store.run('insert or ignore into runs(slot,name,mode,target,started,ended,state,report) values(?,?,?,?,?,?,?,?)', slot, r.name, r.mode, r.target, Date.now(), Date.now(), state, report);
     this.onChange();
+    this.onFinish({ name: r.name, state, target: r.target, report, summary: null });
+  }
+  // The numbers in a report come from the board's own records, not from what the assistant says it did.
+  summarize(before, day = today()) {
+    const apps = this.store.all('select num,company,role,location,status,stage from applications order by num'), brief = ({ num, company, role, location, status }) => ({ num, company, role, location, status });
+    const changed = (test) => apps.filter((a) => test(a.stage) && before.has(a.num) && before.get(a.num) !== a.stage).map(brief);
+    const count = (test) => apps.filter((a) => test(a.stage)).length;
+    const weekAgo = new Date(`${day}T12:00`); weekAgo.setDate(weekAgo.getDate() - 7);
+    return { sent: apps.filter((a) => !before.has(a.num)).map(brief), rejected: changed((s) => s === 'rejected'), progress: changed((s) => PROGRESS.has(s)),
+      followUps: this.store.all("select person,org,on_date from outreach where status='sent' and on_date<=? order by on_date", today(weekAgo)),
+      tasks: this.store.all("select title,due from tasks where state='open' order by due is null, due"),
+      totals: { sent: apps.length, waiting: count((s) => s === 'submitted'), interviews: count((s) => s === 'interview'), progress: count((s) => PROGRESS.has(s)), rejected: count((s) => s === 'rejected'), offers: count((s) => s === 'offer') } };
   }
   tick(now = new Date()) {
     for (const { run, slot, late } of dueRuns(this.settings, now)) {
@@ -114,8 +128,8 @@ export class Scheduler {
     const bin = this.find(name);
     if (!bin) throw new Error(`${name === 'claude' ? 'Claude Code' : 'Codex'} is not installed on this computer.`);
     this.store.sync();
-    const first = this.store.get('select coalesce(max(num),0) n from applications').n;
-    const id = Number(this.store.run("insert into runs(slot,name,mode,target,started,state) values(?,?,?,?,?,'running')", slot, r.name ?? 'Manual run', r.mode, target, Date.now()).lastInsertRowid);
+    const before = new Map(this.store.all('select num,stage from applications').map((a) => [a.num, a.stage]));
+    const id = Number(this.store.run("insert into runs(slot,name,mode,target,started,state) values(?,?,?,?,?,'running')", slot, r.name ?? 'Test', r.mode, target, Date.now()).lastInsertRowid);
     const log = fs.createWriteStream(path.join(this.logs, `${id}.log`));
     const child = this.launch(bin, args, { cwd: this.store.root, env: cleanEnv(bin), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     this.child = child; this.why = null;
@@ -127,11 +141,11 @@ export class Scheduler {
       if (this.child !== child) return;
       clearTimeout(timer); log.end(); this.child = null;
       this.store.sync();
-      const n = this.store.get('select count(*) n from applications where num>?', first).n;
+      const summary = this.summarize(before);
       const state = this.why ? 'stopped' : code === 0 ? 'done' : 'failed';
       const report = [this.why, problem, out.trim() || err.trim()].filter(Boolean).join('\n\n') || 'It ended without a report.';
-      this.store.run('update runs set state=?,ended=?,submitted=?,report=? where id=?', state, Date.now(), n, report, id);
-      this.onChange();
+      this.store.run('update runs set state=?,ended=?,submitted=?,report=?,summary=? where id=?', state, Date.now(), summary.sent.length, report, JSON.stringify(summary), id);
+      this.onChange(); this.onFinish({ name: r.name ?? 'Test', state, target, report, summary });
     };
     child.on('error', (e) => finish(1, e.message));
     child.on('close', (code) => finish(code));

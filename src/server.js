@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 
-export function serve(store, port, extra = {}, scheduler = null) {
+export function serve(store, port, extra = {}, scheduler = null, telegram = null) {
   const clients = new Set();
   let version = store.get('pragma data_version').data_version;
   const push = () => { for (const c of clients) c.write('data: changed\n\n'); };
@@ -46,8 +46,12 @@ export function serve(store, port, extra = {}, scheduler = null) {
         if (origin !== `${remote ? 'https' : 'http'}://${req.headers.host}` || !(req.headers['content-type'] ?? '').startsWith('application/json')) return json(403, { error: 'Blocked: this request did not come from the board.' });
         const x = await body(req);
         if (p.startsWith('/api/schedule') && extra.demo) return json(400, { error: 'Runs are turned off in the demo.' });
+        if (p.startsWith('/api/telegram') && (extra.demo || !telegram)) return json(400, { error: 'Phone messages are turned off in the demo.' });
+        if (p === '/api/telegram') { const r = await telegram.connect(x.token); push(); return json(200, r); }
+        if (p === '/api/telegram/finish') { const r = await telegram.finish(); push(); return json(200, r); }
+        if (p === '/api/telegram/off') { const r = telegram.off(); push(); return json(200, r); }
         if (p === '/api/schedule') return json(200, scheduler.save(x));
-        if (p === '/api/schedule/start') return json(200, scheduler.start({ name: 'Manual run', mode: x.mode, target: x.target }) ?? {});
+        if (p === '/api/schedule/start') return json(200, scheduler.start({ name: 'Manual', mode: x.mode, target: x.target }) ?? {});
         if (p === '/api/schedule/stop') return json(200, scheduler.stop());
         if (p === '/api/schedule/check') return json(200, await scheduler.check());
         const m = p.match(/^\/api\/(application|task|outreach)(?:\/(\d+))?$/);
@@ -64,7 +68,7 @@ export function serve(store, port, extra = {}, scheduler = null) {
         return json(200, out);
       }
       if (req.method !== 'GET') return json(405, { error: 'Not allowed.' });
-      if (p === '/api/state') return json(200, { ...store.state(), schedule: scheduler?.state(), ...extra });
+      if (p === '/api/state') return json(200, { ...store.state(), schedule: scheduler?.state(), telegram: telegram?.state(), ...extra });
       if (p === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
         res.write('retry: 3000\n\n');

@@ -114,7 +114,8 @@ dialog::backdrop { background: rgb(12 24 50 / .45); } dialog[open] { animation: 
 .private .pv { filter: blur(6px); }
 .banner { background: var(--wash); border-left: 4px solid var(--go); padding: 11px 16px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 
-.ro .acts, .ro .edit, .ro .panel, .ro .panel + section { display: none; }
+.ro .acts, .ro .edit, .ro .setup-only { display: none; }
+.report { display: grid; gap: 18px; padding-top: 12px; max-width: 76ch; }
 .gate { max-width: 360px; margin: 14vh auto 0; display: grid; gap: 12px; } .gate input[type=password] { border: 1px solid var(--line); background: var(--sheet); border-radius: 6px; padding: 7px 10px; font-size: 16px; }
 
 @media (max-width: 1080px) { .run { grid-template-columns: 34px 1fr 1fr; } .two { grid-template-columns: 1fr; gap: 0; } }

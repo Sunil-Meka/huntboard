@@ -79,6 +79,10 @@ export class Store {
       for (const o of outreach) this.run('insert or ignore into outreach(key,person,org,role,channel,contact,status,on_date,num,message) values(?,?,?,?,?,?,?,?,?,?)',
         o.key, o.person, o.org, o.role, o.channel, o.contact, o.status, o.on_date, o.num, o.message);
     });
+    // Other tools may log an application straight into the file, so clear its "in progress" entry here too.
+    const plain = (r) => r.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const sent = new Set(apps.map((a) => `${a.company_key}|${plain(a.role)}`));
+    for (const p of this.all('select key,company,role,step from progress')) if (/^submitted/i.test(p.step) || sent.has(`${P.companyKey(p.company)}|${plain(p.role)}`)) this.run('delete from progress where key=?', p.key);
     this.replies = P.parseReplies(md);
     this.setAside = this.readSetAside(new Set(apps.map((a) => a.folder)));
     this.seen = this.fingerprint();

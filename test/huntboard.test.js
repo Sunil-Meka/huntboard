@@ -96,3 +96,20 @@ test('the online copy holds nothing readable and opens only with the password', 
     return JSON.parse(zlib.gunzipSync(Buffer.from(await webcrypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12), additionalData: Buffer.from(name) }, k, b.subarray(12))))); };
   assert.equal((await read(on.config.password)).applications[0].company, 'Acme'); await assert.rejects(read('wrong')); await assert.rejects(read(on.config.password, 'apps-0'));
 });
+test('a run report lists what was sent, what was rejected and who to follow up with', () => {
+  const s = space(); let c; const k = new Scheduler(s, { find: () => '/bin/x', launch: () => { c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.pid = 999999; return c; } });
+  let told; k.onFinish = (x) => { told = x; }; s.putOutreach({ person: 'Ann', org: 'Acme', status: 'sent', on_date: '2026-01-02' }); k.start({ name: 'Night', mode: 'full', target: 2 });
+  s.setStage(1, 'rejected'); s.addApplication({ company: 'New', role: 'R', location: 'L', via: 'V' }); s.setStage(2, 'interview'); c.emit('close', 0);
+  const r = k.state().history[0].summary; assert.deepEqual([r.sent.length, r.rejected[0].num, r.followUps[0].person, r.totals.interviews], [1, 1, 'Ann', 1]); assert.equal(told.name, 'Night');
+});
+test('phone reports go only to the person with the one-time link, and the key never reaches the page', async () => {
+  const { Telegram, reportText } = await import('../src/telegram.js'); const key = '12345:' + 'A'.repeat(35); let updates = []; const sent = [];
+  const http = async (url, o) => ({ json: async () => ({ ok: true, result: url.endsWith('getMe') ? { username: 'my_bot' } : url.endsWith('getUpdates') ? updates : sent.push(JSON.parse(o.body)) }) });
+  const t = new Telegram(space(), { http }); await assert.rejects(t.connect('nope'), /bot key/); await t.connect(key); const code = t.state().link.split('=')[1];
+  const from = (id, text) => ({ message: { text, chat: { id, type: 'private' } } }); updates = [from(1, '/start'), from(2, '/start guess')]; await assert.rejects(t.finish(), /No message yet/);
+  updates.push(from(7, `/start ${code}`)); await t.finish(); assert.equal(sent[0].chat_id, 7); assert.ok(!JSON.stringify(t.state()).includes(key));
+  const bad = new Telegram(space(), { http: async (u) => { throw new Error(u); } }); await assert.rejects(bad.connect(key), (e) => !e.message.includes(key));
+  const a = { company: 'Acme', role: 'Dev', location: 'Remote', status: 'x' }; const text = reportText({ name: 'Night', state: 'done', target: 25, summary: { sent: Array(25).fill(a), rejected: [a], progress: [], followUps: [], tasks: [{ title: 'Call', due: null }], totals: { sent: 9, waiting: 1, rejected: 2, interviews: 0 } } });
+  assert.match(text, /25 sent of up to 25, 1 new rejections/); assert.match(text, /and 17 more/); assert.ok(text.length < 4096);
+});
+test('a job logged by another tool is no longer in progress', () => { const s = space(); s.saveProgress({ company: 'Acme', role: 'Engineer (123)', step: 'form filled' }, 'x'); s.saveProgress({ company: 'Other', role: 'Dev', step: 'form filled' }, 'x'); s.sync(); assert.deepEqual(s.all('select company from progress').map((p) => p.company), ['Other']); });
