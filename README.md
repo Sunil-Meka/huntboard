@@ -40,7 +40,10 @@ On the Schedule page you choose times, days, a target for each run and a daily l
 Check the terms of the job sites you use. Some do not allow automated activity and may limit your account.
 
 ## Open it on your phone
-The board has no password, so never put it on the public internet. Use a private network instead: with Tailscale on both devices, run `tailscale serve --bg 4680`, then add `"privateHost": "<your-machine>.<your-tailnet>.ts.net"` to `huntboard.json` and restart the board. Any device on your private network can open and change it.
+The board on your computer has no password, so never put it on the public internet. Two safe ways:
+
+- **An encrypted copy on a static web host.** `huntboard online build` writes a read-only copy to `.huntboard/online`, encrypted with a random password saved in `.huntboard/online.json`. The host sees only scrambled data. For automatic updates with Vercel, link that folder to a project, then add `vercel` (path to its command), `node` (path to Node) and `url` to `online.json`.
+- **A private network** such as Tailscale: run `tailscale serve --bg 4680` and add `"privateHost": "<machine>.<tailnet>.ts.net"` to `huntboard.json`.
 
 ## Where things are
 - `applications/tracker.md`: the record of every application. Readable without the app.

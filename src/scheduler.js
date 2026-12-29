@@ -73,12 +73,14 @@ function cleanEnv(bin) {
 }
 
 export class Scheduler {
-  constructor(store, { launch = spawn, find = locate } = {}) {
+  // Reads the schedule without touching a run that the board itself may have going.
+  static reader(store) { return new Scheduler(store, { readOnly: true }); }
+  constructor(store, { launch = spawn, find = locate, readOnly = false } = {}) {
     this.store = store; this.launch = launch; this.find = find; this.child = null; this.onChange = () => {};
     store.db.exec(`create table if not exists runs(id integer primary key, slot text unique, name text, mode text, target integer, started integer, ended integer,
       state text, submitted integer default 0, report text default '')`);
     this.logs = path.join(store.dataDir, 'runs'); fs.mkdirSync(this.logs, { recursive: true });
-    store.run("update runs set state='stopped', ended=?, report='The board was restarted during this run.' where state='running'", Date.now());
+    if (!readOnly) store.run("update runs set state='stopped', ended=?, report='The board was restarted during this run.' where state='running'", Date.now());
   }
   get settings() { return { ...DEFAULT_SCHEDULE, ...JSON.parse(this.store.get("select value from meta where key='schedule'")?.value ?? '{}') }; }
   save(x) { this.store.run("insert or replace into meta values('schedule',?)", JSON.stringify(validate(x))); this.onChange(); return this.settings; }

@@ -16,6 +16,7 @@ const HELP = `huntboard: a job-search board you share with your AI assistant
   huntboard start [--port 4680]       open the board for this folder
   huntboard demo                      open a board of invented data
   huntboard export-demo <folder>      write the demo as files for a static web host
+  huntboard online build|publish      make or update the encrypted online copy
   huntboard init                      set up a new job search in this folder
   huntboard connect                   write .mcp.json so Claude Code can use the board here
   huntboard status                    print totals and open tasks
@@ -49,7 +50,7 @@ async function start(store, extra) {
   const { Scheduler } = await import('../src/scheduler.js');
   const scheduler = new Scheduler(store);
   await serve(store, Number(o.port), extra, scheduler);
-  if (!extra.demo) scheduler.begin();
+  if (!extra.demo) { scheduler.begin(); const { Online } = await import('../src/online.js'); new Online(store, APP, scheduler).begin(); }
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { scheduler.end(); setTimeout(() => process.exit(0), 300); });
   console.log(`${store.config.title}: http://localhost:${o.port}`);
 }
@@ -82,6 +83,10 @@ try {
     if (arg === 'install') { const ws = findWorkspace(); new Store(ws); svc.install(APP, ws, o.port); console.log(`The board now stays open at http://localhost:${o.port} and comes back after a restart.`); }
     else if (arg === 'remove') { svc.uninstall(); console.log('The background service is removed. Your data is untouched.'); }
     else console.log(svc.running() ? 'The background service is running.' : 'The background service is not running.');
+  } else if (cmd === 'online') {
+    const { Online } = await import('../src/online.js'); const { Scheduler } = await import('../src/scheduler.js');
+    const store = new Store(findWorkspace()); const on = new Online(store, APP, Scheduler.reader(store)); on.setup();
+    if (arg === 'publish') console.log(`Published. ${await on.publish() ?? ''}`); else console.log(`Built in ${on.build()}. The password is in ${on.file}`);
   } else if (cmd === 'mcp') (await import('../src/mcp.js')).serveStdio(new Store(findWorkspace()));
   else if (cmd === 'status') {
     const st = new Store(findWorkspace()); const s = st.summary();

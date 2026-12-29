@@ -86,3 +86,13 @@ test('a run starts once, respects the daily limit, counts what was sent and keep
   k.tick(at(8, 5)); assert.equal(calls.length, 1); k.tick(at(15)); assert.equal(k.state().history[0].state, 'missed');
 });
 test('the demo builds', () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-')); const fill = makeDemo(d), s = new Store(d); fill(s); assert.ok(s.summary().total > 50); });
+test('the online copy holds nothing readable and opens only with the password', async () => {
+  const { Online } = await import('../src/online.js'); const { webcrypto } = await import('node:crypto'); const zlib = await import('node:zlib');
+  const s = space(), on = new Online(s, path.resolve(import.meta.dirname, '..')); on.setup(); const out = on.build();
+  const data = path.join(out, 'data'); for (const f of fs.readdirSync(data)) assert.ok(!fs.readFileSync(path.join(data, f)).includes('Acme'));
+  for (const f of fs.readdirSync(out, { recursive: true })) { const p = path.join(out, f); if (fs.statSync(p).isFile()) assert.ok(!fs.readFileSync(p).includes(on.config.password)); }
+  const lock = JSON.parse(fs.readFileSync(path.join(data, 'lock.json'))), b = fs.readFileSync(path.join(data, 'state.bin'));
+  const read = async (pw, name = 'state') => { const raw = await webcrypto.subtle.importKey('raw', Buffer.from(pw), 'PBKDF2', false, ['deriveKey']); const k = await webcrypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', iterations: lock.iterations, salt: Buffer.from(lock.salt, 'hex') }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return JSON.parse(zlib.gunzipSync(Buffer.from(await webcrypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12), additionalData: Buffer.from(name) }, k, b.subarray(12))))); };
+  assert.equal((await read(on.config.password)).applications[0].company, 'Acme'); await assert.rejects(read('wrong')); await assert.rejects(read(on.config.password, 'apps-0'));
+});

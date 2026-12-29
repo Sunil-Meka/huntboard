@@ -27,7 +27,15 @@ let S, draft = null;
 
 // The online demo is plain files with no server behind it, so it can be read but not changed.
 const STATIC = !!document.querySelector('meta[name=board][content=static]');
+const LOCKED = !!document.querySelector('meta[name=board][content=locked]');
+const box = LOCKED && await import('./unlock.js');
+if (LOCKED) document.documentElement.classList.add('ro');
 async function api(path, data) {
+  if (LOCKED) {
+    if (data) throw new Error('This online copy is for reading. Make changes on your Mac.');
+    if (path === '/api/state') return box.open('state');
+    const n = path.split('/').pop(); return (await box.open(`apps-${Math.floor(n / 50)}`))[n];
+  }
   if (STATIC && data) throw new Error('This is a read-only demo. Changes work on your own board.');
   if (STATIC) path = path.replace('/api/', 'data/') + '.json';
   const r = await fetch(path, data && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
@@ -68,9 +76,10 @@ function side() {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   const priv = document.documentElement.classList.contains('private');
   $('#side').replaceChildren(h('div', { class: 'brand' }, 'Huntboard'),
-    h('nav', { 'aria-label': 'Pages' }, Object.entries(PAGES).filter(([k]) => k !== 'contracts' || S.applications.some((a) => a.track === 'contract')).map(([k, [t]]) => h('a', { href: `#/${k}`, 'aria-current': k === cur ? 'page' : null }, t, counts[k] ? h('b', null, counts[k]) : null))),
+    h('nav', { 'aria-label': 'Pages' }, Object.entries(PAGES).filter(([k]) => !(LOCKED && k === 'setup')).filter(([k]) => k !== 'contracts' || S.applications.some((a) => a.track === 'contract')).map(([k, [t]]) => h('a', { href: `#/${k}`, 'aria-current': k === cur ? 'page' : null }, t, counts[k] ? h('b', null, counts[k]) : null))),
     h('div', { class: 'foot' },
       h('button', { onclick: () => { document.documentElement.classList.toggle('private'); localStorage.setItem('private', priv ? '0' : '1'); side(); } }, priv ? 'Show names' : 'Hide names'),
+      LOCKED && h('button', { onclick: async () => { await box.forget(); location.reload(); } }, 'Lock'),
       h('button', { onclick: () => { document.documentElement.dataset.theme = dark ? 'light' : 'dark'; localStorage.setItem('theme', dark ? 'light' : 'dark'); side(); } }, dark ? 'Light colors' : 'Dark colors')));
 }
 function head(title, text, search = true) {
@@ -123,6 +132,7 @@ function today() {
   return [head(`${first} ${pl(wait, 'application')} still waiting, ${pl(tasks.length, 'thing')} ${tasks.length === 1 ? 'needs' : 'need'} you.`,
     `${fmt(S.today, { weekday: 'long', month: 'long', day: 'numeric' })}. ${pl(sent, 'application')} sent today, ${S.applications.length} in total.${sc?.next ? ` Next run: ${sc.next.name}, ${clock(sc.next.at)}.` : ''}`),
     running && h('div', { class: 'banner' }, `${running.name} run is going since ${clock(running.started)}. Up to ${running.target} applications.`, h('a', { href: '#/schedule' }, 'See the run')),
+    S.publishedAt && h('p', { class: 'soft small', style: 'margin:-14px 0 18px' }, `Copied from your Mac ${clock(S.publishedAt)}.`),
     S.progress.length ? h('div', { class: 'banner' }, h('span', null, 'In progress: ', pv(S.progress.map((p) => `${p.company} (${p.step}, ${p.agent})`).join('; ')))) : null,
     h('section', null, field()),
     h('div', { class: 'two' },
@@ -170,7 +180,7 @@ async function openApp(num) {
   const link = a.sent.match(/https?:\/\/[^\s)>\]]+/)?.[0]; const d = $('#sheet'); const pane = h('div');
   const fact = (k, v) => v && [h('dt', null, k), h('dd', null, v)];
   const tabs = { Answers: () => (a.sent ? doc(a.sent) : h('p', { class: 'empty' }, 'The answers for this one were not saved.')), 'Job description': () => (a.jd ? doc(a.jd) : h('p', { class: 'empty' }, 'The job description was not saved.')),
-    'Resume sent': () => (a.hasResume ? h('iframe', { src: `/resume/${num}.pdf`, title: 'Resume that was sent' }) : h('p', { class: 'empty' }, 'No resume file was saved.')), ...(a.cover && { 'Cover letter': () => doc(a.cover) }),
+    'Resume sent': () => (a.hasResume ? h('iframe', { src: `/resume/${num}.pdf`, title: 'Resume that was sent' }) : h('p', { class: 'empty' }, LOCKED ? 'Resume files stay on your Mac.' : 'No resume file was saved.')), ...(a.cover && { 'Cover letter': () => doc(a.cover) }),
     Notes: () => { const t = h('textarea', { value: a.note ?? '', 'aria-label': 'Your notes', placeholder: 'What the recruiter said, questions to ask, pay discussed' }); return h('div', null, t, h('p', { style: 'margin-top:8px' }, h('button', { class: 'btn main', onclick: async () => { try { await api(`/api/application/${num}`, { note: t.value }); a.note = t.value; toast('Note saved'); load(); } catch (e) { toast(e.message); } } }, 'Save note'))); } };
   const bar = h('div', { class: 'tabs', role: 'tablist' }, Object.keys(tabs).map((k) => h('button', { role: 'tab', onclick: () => show(k) }, k)));
   const show = (k) => { for (const b of bar.children) b.setAttribute('aria-selected', String(b.textContent === k)); pane.replaceChildren(tabs[k]()); };
@@ -246,7 +256,7 @@ function schedule() {
   const save = async (msg = 'Schedule saved') => { try { await api('/api/schedule', d); draft = null; toast(msg); await load(); } catch (e) { toast(e.message); } };
   const total = d.runs.filter((r) => r.on && r.mode !== 'replies').reduce((n, r) => n + (r.target || 0), 0), dirty = JSON.stringify(d) !== JSON.stringify({ enabled: s.enabled, assistant: s.assistant, unattended: s.unattended, browser: s.browser, maxHours: s.maxHours, dailyLimit: s.dailyLimit, runs: s.runs });
   const m = h('select', { 'aria-label': 'What to run' }, Object.entries(s.modes).map(([v, t]) => h('option', { value: v }, t))), n = h('input', { type: 'number', min: 1, max: 50, value: 5, 'aria-label': 'Most applications to send', style: 'width:80px' });
-  return [head(s.enabled ? (s.next ? `Next run: ${s.next.name}, ${clock(s.next.at)}` : 'The schedule is on, but no run is active') : 'The schedule is off', s.enabled ? `${s.appliedToday} of ${s.dailyLimit} applications sent today.` : 'Set the times and targets below, then turn it on. Each run starts your assistant on this computer and sends real applications.', false),
+  return [head(s.enabled ? (s.next ? `Next run: ${s.next.name}, ${clock(s.next.at)}` : 'The schedule is on, but no run is active') : 'The schedule is off', s.enabled ? `${s.appliedToday} of ${s.dailyLimit} applications sent today.` : LOCKED ? 'Turn it on, or change the times, on your Mac.' : 'Set the times and targets below, then turn it on. Each run starts your assistant on this computer and sends real applications.', false),
     run && h('div', { class: 'banner' }, `${run.name} is going since ${clock(run.started)}, up to ${run.target} applications.`, h('button', { class: 'btn', onclick: act('/api/schedule/stop', {}, 'Stopping the run') }, 'Stop run')),
     h('section', { class: 'panel' }, h('div', { class: 'row-h' }, h('h2', null, 'Runs'), h('button', { class: `btn${s.enabled ? '' : ' main'}`, onclick: () => { d.enabled = !s.enabled; save(d.enabled ? 'Schedule turned on' : 'Schedule turned off'); } }, s.enabled ? 'Turn schedule off' : 'Turn schedule on')),
       d.runs.map((r, i) => h('div', { class: `run${r.on ? '' : ' off'}` }, h('label', { title: 'Use this run' }, h('input', { type: 'checkbox', checked: r.on, 'aria-label': `Use the ${r.name} run`, onchange: (e) => { r.on = e.target.checked; redraw(); } })),
@@ -289,5 +299,21 @@ async function load() {
 addEventListener('hashchange', () => { draft = null; $('#sheet').close(); render(); scrollTo(0, 0); });
 addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !$('#sheet').open) { const f = $('#find'); if (f) { e.preventDefault(); f.focus(); } } });
 $('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
-try { S = await api('/api/state'); render(); if (!STATIC) new EventSource('/api/stream').onmessage = () => load().catch(() => {}); }
-catch (e) { $('#main').replaceChildren(h('p', { class: 'empty' }, `The board could not open: ${e.message}`)); }
+function askPassword(message) {
+  const pw = h('input', { type: 'password', id: 'pw', name: 'password', autocomplete: 'current-password', required: true, autocapitalize: 'none' }), keep = h('input', { type: 'checkbox', checked: true }), msg = h('p', { class: 'bad', role: 'alert' }, message ?? ''), go = h('button', { class: 'btn main' }, 'Open board');
+  $('#side').hidden = true; document.body.style.display = 'block';
+  $('#main').replaceChildren(h('form', { class: 'gate', onsubmit: async (e) => { e.preventDefault(); go.disabled = true; msg.textContent = '';
+    try { await box.unlock(pw.value, keep.checked); $('#side').hidden = false; document.body.style.display = ''; await begin(); } catch (x) { msg.textContent = x.message; go.disabled = false; } } },
+    h('h1', null, 'This board is locked'), h('input', { type: 'text', name: 'username', autocomplete: 'username', value: 'huntboard', hidden: true }), h('label', { for: 'pw' }, 'Password'), pw, h('label', { class: 'check' }, keep, h('span', null, 'Keep it open on this device')), go, msg));
+  pw.focus();
+}
+async function begin() {
+  try {
+    if (LOCKED && !unlocked && !box.ready() && !(await box.savedKey())) return askPassword();
+    S = await api('/api/state'); render();
+    if (LOCKED) { if (!unlocked) document.addEventListener('visibilitychange', () => { if (!document.hidden && S) load().catch(() => {}); }); unlocked = true; }
+    else if (!STATIC) new EventSource('/api/stream').onmessage = () => load().catch(() => {});
+  } catch (e) { if (e.locked) { await box.forget(); return askPassword('The password was changed. Type the new one.'); } $('#main').replaceChildren(h('p', { class: 'empty' }, `The board could not open: ${e.message}`)); }
+}
+let unlocked = false;
+await begin();

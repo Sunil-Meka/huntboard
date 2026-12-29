@@ -16,6 +16,7 @@
   --side: #0b1426; --side-ink: #ffffff; --side-soft: #9db0d0; --side-on: #1f3357;
   --open: #5b8cf5; --go: #cb8d14; --shut: #ea5a5f; --link: #8fb0f5; --go-text: #f0bd55; --bad: #ff9a90; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: 208px minmax(0, 1fr); background: var(--ground); color: var(--ink); font: 400 15px/1.5 Archivo, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 27px; line-height: 1.22; font-weight: 620; font-stretch: 112%; letter-spacing: -.01em; max-width: 34ch; text-wrap: balance; }
@@ -112,6 +113,9 @@ dialog::backdrop { background: rgb(12 24 50 / .45); } dialog[open] { animation: 
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--ground); padding: 7px 11px; border-radius: 6px; font-size: 13.5px; max-width: 300px; z-index: 15; display: none; }
 .private .pv { filter: blur(6px); }
 .banner { background: var(--wash); border-left: 4px solid var(--go); padding: 11px 16px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+
+.ro .acts, .ro .edit, .ro .panel, .ro .panel + section { display: none; }
+.gate { max-width: 360px; margin: 14vh auto 0; display: grid; gap: 12px; } .gate input[type=password] { border: 1px solid var(--line); background: var(--sheet); border-radius: 6px; padding: 7px 10px; font-size: 16px; }
 
 @media (max-width: 1080px) { .run { grid-template-columns: 34px 1fr 1fr; } .two { grid-template-columns: 1fr; gap: 0; } }
 @media (max-width: 760px) {
