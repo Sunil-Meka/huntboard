@@ -31,6 +31,8 @@ export function makeDemo(dir) {
     store.putTask({ key: 'd2', title: 'Confirm a time with Quill Health', detail: 'They offered Tuesday or Thursday afternoon.', due: day(1) }, 'demo');
     store.putTask({ key: 'd3', title: 'Create a password for the Cedar Cloud application', detail: 'Everything else is filled in.' }, 'demo');
     store.putOutreach({ key: 'o1', person: 'Alex Rivera, Recruiter', org: 'Harbor Pay', role: 'Full Stack Engineer', channel: 'LinkedIn', status: 'replied', on_date: day(-4), message: 'Hi Alex, I just applied for the Full Stack role.', reply: 'Thanks, let us talk this week.' }, 'demo');
+    store.putLead({ url: 'https://jobs.example.com/marigold/ai-engineer', company: 'Marigold Robotics', role: 'AI Engineer', location: 'Chicago, IL (hybrid)', pay: '$140,000 - $170,000', note: 'Agent work in Python, two years asked.' }, 'ChatGPT');
+    store.putLead({ url: 'https://jobs.example.com/tidewater/full-stack', company: 'Tidewater Bank', role: 'Full Stack Engineer', location: 'Remote (US)', pay: '$130,000 - $150,000', note: 'React and Node.js.' }, 'ChatGPT');
     store.putOutreach({ key: 'o2', person: 'Hiring team', org: 'Lantern Labs', role: 'AI Engineer', channel: 'Email', status: 'scheduled', on_date: day(2), message: 'Hi, I saw your post.' }, 'demo');
   };
 }

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 
-export function serve(store, port, extra = {}, scheduler = null, telegram = null) {
+export function serve(store, port, extra = {}, scheduler = null, telegram = null, leads = null) {
   const clients = new Set();
   let version = store.get('pragma data_version').data_version;
   const push = () => { for (const c of clients) c.write('data: changed\n\n'); };
@@ -50,11 +50,12 @@ export function serve(store, port, extra = {}, scheduler = null, telegram = null
         if (p === '/api/telegram') { const r = await telegram.connect(x.token); push(); return json(200, r); }
         if (p === '/api/telegram/finish') { const r = await telegram.finish(); push(); return json(200, r); }
         if (p === '/api/telegram/off') { const r = telegram.off(); push(); return json(200, r); }
+        if (p === '/api/leads/check') { if (!leads) return json(400, { error: 'Leads are turned off in the demo.' }); const r = await leads.pull(); push(); return json(200, r); }
         if (p === '/api/schedule') return json(200, scheduler.save(x));
         if (p === '/api/schedule/start') return json(200, scheduler.start({ name: 'Manual', mode: x.mode, target: x.target }) ?? {});
         if (p === '/api/schedule/stop') return json(200, scheduler.stop());
         if (p === '/api/schedule/check') return json(200, await scheduler.check());
-        const m = p.match(/^\/api\/(application|task|outreach)(?:\/(\d+))?$/);
+        const m = p.match(/^\/api\/(application|task|outreach|lead)(?:\/(\d+))?$/);
         if (!m) return json(404, { error: 'Not found.' });
         const id = Number(m[2]);
         let out = {};
@@ -62,13 +63,14 @@ export function serve(store, port, extra = {}, scheduler = null, telegram = null
           if (x.stage) out = store.setStage(id, x.stage, x.detail);
           if (x.note !== undefined) store.setNote(id, x.note);
         } else if (m[1] === 'task') out = id ? store.closeTask(id, x.state) : store.putTask(x);
+        else if (m[1] === 'lead' && id) out = store.closeLead(id, x.state, x.why);
         else if (m[1] === 'outreach' && id) out = store.setOutreach(id, x.status, x.reply);
         else return json(404, { error: 'Not found.' });
         push();
         return json(200, out);
       }
       if (req.method !== 'GET') return json(405, { error: 'Not allowed.' });
-      if (p === '/api/state') return json(200, { ...store.state(), schedule: scheduler?.state(), telegram: telegram?.state(), ...extra });
+      if (p === '/api/state') return json(200, { ...store.state(), schedule: scheduler?.state(), telegram: telegram?.state(), inbox: leads?.state(), ...extra });
       if (p === '/api/stream') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
         res.write('retry: 3000\n\n');

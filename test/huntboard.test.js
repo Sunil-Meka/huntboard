@@ -113,3 +113,41 @@ test('phone reports go only to the person with the one-time link, and the key ne
   assert.match(text, /25 sent of up to 25, 1 new rejections/); assert.match(text, /and 17 more/); assert.ok(text.length < 4096);
 });
 test('a job logged by another tool is no longer in progress', () => { const s = space(); s.saveProgress({ company: 'Acme', role: 'Engineer (123)', step: 'form filled' }, 'x'); s.saveProgress({ company: 'Other', role: 'Dev', step: 'form filled' }, 'x'); s.sync(); assert.deepEqual(s.all('select company from progress').map((p) => p.company), ['Other']); });
+test('job links: one spelling per job, and only safe https links', async () => {
+  const { jobUrl } = await import('../src/leadcore.js');
+  assert.equal(jobUrl('https://jobs.ashbyhq.com/x/1/application?utm_source=a&ref=b#top'), 'https://jobs.ashbyhq.com/x/1'); assert.equal(jobUrl('https://x.co/job?id=7'), 'https://x.co/job?id=7');
+  for (const u of ['http://x.co/a', 'javascript:alert(1)', 'https://localhost/a', 'https://127.0.0.1/a', 'https://a:b@x.co/', 'nope', null]) assert.equal(jobUrl(u), null, String(u));
+});
+test('leads: repeats, company limits and sent jobs are refused, and an application closes its lead', () => {
+  const s = space(ROW + '| 2 | 2026-12-02 | Bolt | Dev (ab12cd34) | Remote | Ashby | Submitted | [link](b/application.md) |\n');
+  const put = (x) => s.putLead({ url: `https://j.co/${Math.random()}`, company: 'New Co', role: 'Dev', ...x }, 'ChatGPT');
+  assert.equal(put({ company: 'Acme, Inc', role: 'Engineer' }), null); assert.match(s.leads('skipped')[0].why, /Already applied/);
+  assert.equal(put({ url: 'https://jobs.co/bolt/ab12cd34', company: '', role: '' }), null);
+  const l = put({ url: 'https://j.co/1', note: 'a\nb\u200b'.repeat(400) }); assert.equal(l.state, 'new'); assert.ok(l.note.length <= 300 && !/[\n\u200b]/.test(l.note)); assert.equal(put({ url: 'https://j.co/1?utm_source=z' }), null);
+  s.addApplication({ company: 'New Co', role: 'Dev', location: 'L', via: 'V' }); assert.equal(s.leads('new').length, 0); assert.equal(s.leads('applied').length, 1);
+  s.addApplication({ company: 'New Co', role: 'Dev 2', location: 'L', via: 'V' }); assert.equal(put({ role: 'Dev 3' }), null); assert.match(s.leads('skipped')[0].why, /limit/);
+});
+test('the online inbox needs the private link, shares only the job list, and delivers leads once', async () => {
+  const { Online } = await import('../src/online.js'); const { answer } = await import('../src/leadapi.js'); const { unseal, linkKey } = await import('../src/seal.js');
+  const s = space(); s.setNote(1, 'SECRETNOTE'); s.putOutreach({ person: 'SECRETPERSON', org: 'Acme' }); s.config.leadBrief = 'Atlanta jobs';
+  const on = new Online(s, path.resolve(import.meta.dirname, '..')); on.setup(); on.save({ url: 'https://b.example.app' }); const { secret } = on.leads.setup(); const out = on.build();
+  for (const f of fs.readdirSync(out, { recursive: true })) { const p = path.join(out, f); if (fs.statSync(p).isFile()) { const t = fs.readFileSync(p); assert.ok(!t.includes(secret) && !t.includes('Acme'), f); } }
+  const share = Buffer.from(fs.readFileSync(path.join(out, 'api/_lib/share.js'), 'utf8').split("'")[1], 'base64'); let box = [];
+  const deps = { open: (k) => { try { return unseal(linkKey(k), 'share', share); } catch { return null; } }, inbox: { put: async (leads) => { box.push({ name: `leads/${box.length}-a.bin`, at: 5, leads }); }, list: async () => box, remove: async (n) => { box = box.filter((b) => !n.includes(b.name)); } } };
+  const call = (o) => answer({ method: 'POST', key: secret, ...o }, deps), rpc = async (name, args) => (await call({ body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).body.result;
+  for (const key of ['x'.repeat(43), '', undefined]) for (const method of ['GET', 'POST']) assert.equal((await call({ key, method, query: { view: 'jobs' }, body: { jobs: [] } })).status, 404);
+  assert.ok(!JSON.stringify(deps.open(secret)).includes('SECRET')); assert.match((await rpc('get_search_brief')).content[0].text, /Atlanta jobs/); assert.match((await rpc('list_applications')).content[0].text, /Acme \| Engineer/);
+  assert.match((await call({ method: 'GET', query: { view: 'jobs' } })).body, /Acme/); assert.equal((await call({ body: { jsonrpc: '2.0', method: 'notifications/initialized' } })).status, 202);
+  const jobs = [{ url: 'https://j.co/1', company: 'Fresh', role: 'Dev' }, { url: 'https://j.co/2', company: 'Acme', role: 'Engineer' }, { url: 'bad', company: 'B', role: 'R' }];
+  const r = JSON.parse((await rpc('add_leads', { jobs })).content[0].text); assert.deepEqual([r.added.length, r.refused.length], [1, 2]);
+  assert.equal((await call({ body: { jobs: [{ url: 'https://j.co/3', company: 'Hook', role: 'Dev' }] } })).body.added.length, 1); assert.equal((await call({ body: { jobs: [] } })).status, 400);
+  const { Leads } = await import('../src/leads.js');
+  const l = new Leads(s, { site: () => 'https://b.example.app', http: async (url, o) => { assert.ok(url.includes(secret)); const x = await answer({ method: o.method ?? 'GET', key: secret, query: { inbox: '1' }, body: o.body && JSON.parse(o.body) }, deps); return { ok: x.status === 200, status: x.status, json: async () => JSON.parse(JSON.stringify(x.body)) }; } });
+  assert.equal((await l.pull()).added, 2); assert.equal(box.length, 0); assert.equal((await l.pull()).added, 0);
+  const down = new Leads(s, { site: () => 'https://b.example.app', http: async (u) => { throw new Error(u); } }); assert.ok(!(await down.pull()).problems.join().includes(secret));
+});
+test('only links from the connected person become leads', async () => {
+  const { Telegram } = await import('../src/telegram.js'); const s = space(); const asked = [];
+  const t = new Telegram(s, { http: async (u, o) => { const b = JSON.parse(o.body); asked.push(b.offset); return { json: async () => ({ ok: true, result: b.offset ? [] : [{ update_id: 4, message: { chat: { id: 7 }, text: 'see https://j.co/9, ok' } }, { update_id: 5, message: { chat: { id: 8 }, text: 'https://evil.co/1' } }] }) }; } });
+  t.save({ token: 'k', chat: 7 }); assert.deepEqual(await t.links(), ['https://j.co/9']); assert.deepEqual(await t.links(), []); assert.deepEqual(asked, [0, 6]);
+});

@@ -3,17 +3,13 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { execFile } from 'node:child_process';
+import { seal } from './seal.js';
+import { Leads } from './leads.js';
 
 export const ITERATIONS = 600000, CHUNK = 50;
 const EVERY = 20 * 60e3; // free hosting limits how many times a day a site may be updated
 
-export function seal(key, name, data) {
-  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv);
-  c.setAAD(Buffer.from(name)); // ties each file to its name, so files cannot be swapped
-  return Buffer.concat([iv, c.update(zlib.gzipSync(JSON.stringify(data))), c.final(), c.getAuthTag()]);
-}
 // 20 characters without look-alikes: about 98 random bits, too many to guess even with a copy of the files.
 export function newPassword() {
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -22,7 +18,7 @@ export function newPassword() {
 
 export class Online {
   constructor(store, app, scheduler = null) {
-    Object.assign(this, { store, app, scheduler, busy: false });
+    Object.assign(this, { store, app, scheduler, busy: false }); this.leads = new Leads(store, { site: () => this.config?.url });
     this.file = path.join(store.dataDir, 'online.json'); this.out = path.join(store.dataDir, 'online');
   }
   get config() { try { return JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { return null; } }
@@ -48,8 +44,9 @@ export class Online {
     const groups = Object.groupBy(state.applications, (a) => Math.floor(a.num / CHUNK));
     for (const [g, apps] of Object.entries(groups)) put(`apps-${g}`, Object.fromEntries(apps.map((a) => [a.num, { ...this.store.application(a.num), hasResume: false }])));
     put('state', { ...state, publishedAt: Date.now() });
+    const inbox = this.leads.files(this.app, this.out, state);
     const header = (key, value) => ({ key, value });
-    fs.writeFileSync(path.join(this.out, 'vercel.json'), JSON.stringify({ headers: [
+    fs.writeFileSync(path.join(this.out, 'vercel.json'), JSON.stringify({ ...(inbox && { rewrites: [{ source: '/leads/:key', destination: '/api/leads?key=:key' }] }), headers: [
       { source: '/(.*)', headers: [header('X-Robots-Tag', 'noindex, nofollow'), header('X-Content-Type-Options', 'nosniff'), header('Referrer-Policy', 'no-referrer'),
         header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")] },
       { source: '/data/(.*)', headers: [header('Cache-Control', 'no-store')] }] }));

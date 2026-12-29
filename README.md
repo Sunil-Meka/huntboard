@@ -45,6 +45,15 @@ The board on your computer has no password, so never put it on the public intern
 - **An encrypted copy on a static web host.** `huntboard online build` writes a read-only copy to `.huntboard/online`, encrypted with a random password saved in `.huntboard/online.json`. The host sees only scrambled data. For automatic updates with Vercel, link that folder to a project, then add `vercel` (path to its command), `node` (path to Node) and `url` to `online.json`.
 - **A private network** such as Tailscale: run `tailscale serve --bg 4680` and add `"privateHost": "<machine>.<tailnet>.ts.net"` to `huntboard.json`.
 
+## Let ChatGPT find jobs for you
+Another assistant can search on its own schedule and send jobs to your **Leads** page. Your next run reviews them first.
+
+1. Set up the online copy (above), then run `vercel blob create-store <name> --access private --yes` in `.huntboard/online`, `huntboard leads setup`, and `huntboard online publish`.
+2. Write `leadBrief` in `huntboard.json`: what to look for and what to skip.
+3. Open **Leads** and follow the steps for ChatGPT. The private link is an MCP server and also a webhook: `POST {"jobs":[{"url","company","role"}]}`.
+
+The link shows company, role, place, date and status of each application, and nothing else. The list is encrypted until someone opens that link, so treat it like a password. `huntboard leads new-link` followed by a publish replaces it. If you connected Telegram, job links you send to your bot become leads too.
+
 ## Where things are
 - `applications/tracker.md`: the record of every application. Readable without the app.
 - `applications/<date>_<company>_<role>/`: answers, job description and resume for each one.

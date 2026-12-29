@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as P from './parse.js';
+import { cleanLead, problem, shareable } from './leadcore.js';
 
 const DEFAULTS = {
   title: 'My job search', homeLabel: 'Near home', homePlaces: [], companyCap: 6, companyCaps: {}, companyNotes: {},
@@ -20,6 +21,8 @@ create table if not exists outreach(id integer primary key, key text unique, per
   status text not null, on_date text, num integer, message text default '', reply text default '');
 create table if not exists progress(key text primary key, company text, role text, url text, step text, agent text, updated integer);
 create table if not exists events(id integer primary key, at integer, kind text, num integer, text text, actor text);
+create table if not exists leads(id integer primary key, url text unique, company text, role text, location text, pay text, posted text, note text,
+  source text, received integer, state text not null default 'new', why text default '', closed text);
 create table if not exists meta(key text primary key, value text);`;
 
 const oneLine = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
@@ -83,6 +86,7 @@ export class Store {
     const plain = (r) => r.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
     const sent = new Set(apps.map((a) => `${a.company_key}|${plain(a.role)}`));
     for (const p of this.all('select key,company,role,step from progress')) if (/^submitted/i.test(p.step) || sent.has(`${P.companyKey(p.company)}|${plain(p.role)}`)) this.run('delete from progress where key=?', p.key);
+    this.settleLeads();
     this.replies = P.parseReplies(md);
     this.setAside = this.readSetAside(new Set(apps.map((a) => a.folder)));
     this.seen = this.fingerprint();
@@ -113,6 +117,7 @@ export class Store {
       tasks: this.all("select * from tasks order by state='open' desc, due is null, due, id"),
       outreach: this.all('select * from outreach order by on_date desc, id'),
       progress: this.all('select * from progress order by updated desc'),
+      leads: this.leads(),
       events: this.all('select * from events order by id desc limit 60'),
       assistants: JSON.parse(this.get("select value from meta where key='assistants'")?.value ?? '{}'),
       workspace: this.root,
@@ -248,6 +253,31 @@ export class Store {
     const o = this.get('select * from outreach where id=?', id);
     need(o, `There is no outreach message ${id}.`);
     return this.putOutreach({ ...o, status, reply: reply ?? o.reply }, actor);
+  }
+
+  leads(state = null) { return this.all("select * from leads where (? is null or state=?) order by state='new' desc, id desc limit 300", state, state); }
+  shared(leads = []) { return shareable({ today: P.today(), applications: this.all('select company,role,location,date,stage,company_key from applications order by num desc'), leads }, (k) => this.capFor(k)); }
+  // Text in a lead comes from outside, so it is stored as plain, shortened text and never treated as instructions.
+  putLead(x, source, received = Date.now()) {
+    const l = cleanLead(x);
+    if (this.get('select 1 from leads where url=?', l.url)) return null;
+    const why = problem(this.shared(), l);
+    this.run('insert into leads(url,company,role,location,pay,posted,note,source,received,state,why,closed) values(?,?,?,?,?,?,?,?,?,?,?,?)',
+      l.url, l.company, l.role, l.location, l.pay, l.posted, l.note, source, received, why ? 'skipped' : 'new', why ?? '', why ? P.today() : null);
+    if (!why) this.event('lead', `New lead: ${l.company || new URL(l.url).hostname}${l.role ? `, ${l.role}` : ''}`, null, source);
+    return why ? null : this.get('select * from leads where url=?', l.url);
+  }
+  closeLead(id, state, why = '') {
+    need(['new', 'applied', 'skipped'].includes(state), 'A lead can be new, applied or skipped.');
+    need(this.get('select 1 from leads where id=?', id), `There is no lead ${id}.`);
+    this.run('update leads set state=?, why=?, closed=? where id=?', state, oneLine(why).slice(0, 300), state === 'new' ? null : P.today(), id);
+    return this.get('select * from leads where id=?', id);
+  }
+  // A lead that has since been applied to closes itself.
+  settleLeads() {
+    const open = this.all("select * from leads where state='new'"); if (!open.length) return;
+    const share = this.shared();
+    for (const l of open) { const why = problem(share, l); if (why?.startsWith('Already applied')) this.run("update leads set state='applied', why=?, closed=? where id=?", why, P.today(), l.id); }
   }
 
   progressKey(company, role) { return `${P.companyKey(company)}|${oneLine(role).toLowerCase()}`; }

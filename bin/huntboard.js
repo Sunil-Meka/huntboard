@@ -18,6 +18,7 @@ const HELP = `huntboard: a job-search board you share with your AI assistant
   huntboard demo                      open a board of invented data
   huntboard export-demo <folder>      write the demo as files for a static web host
   huntboard online build|publish      make or update the encrypted online copy
+  huntboard leads setup|pull|new-link  let another assistant send you jobs
   huntboard init                      set up a new job search in this folder
   huntboard connect                   write .mcp.json so Claude Code can use the board here
   huntboard status                    print totals and open tasks
@@ -51,8 +52,9 @@ async function start(store, extra) {
   const { Scheduler } = await import('../src/scheduler.js');
   const scheduler = new Scheduler(store);
   const { Telegram, reportText } = await import('../src/telegram.js'); const telegram = new Telegram(store);
-  await serve(store, Number(o.port), extra, scheduler, telegram);
-  if (!extra.demo) { scheduler.begin(); const { Online } = await import('../src/online.js'); const online = new Online(store, APP, scheduler); online.begin();
+  const { Online } = await import('../src/online.js'); const online = new Online(store, APP, scheduler); online.leads.telegram = telegram;
+  await serve(store, Number(o.port), extra, scheduler, telegram, extra.demo ? null : online.leads);
+  if (!extra.demo) { scheduler.begin(); online.begin(); online.leads.begin();
     scheduler.onFinish = (run) => {
       const { name, state, summary: s } = run;
       telegram.send(reportText(run, online.config?.url)).catch((e) => console.error('Telegram:', e.message));
@@ -96,6 +98,12 @@ try {
     const { Online } = await import('../src/online.js'); const { Scheduler } = await import('../src/scheduler.js');
     const store = new Store(findWorkspace()); const on = new Online(store, APP, Scheduler.reader(store)); on.setup();
     if (arg === 'publish') console.log(`Published. ${await on.publish() ?? ''}`); else console.log(`Built in ${on.build()}. The password is in ${on.file}`);
+  } else if (cmd === 'leads') {
+    const { Online } = await import('../src/online.js'); const { Scheduler } = await import('../src/scheduler.js'); const { Telegram } = await import('../src/telegram.js');
+    const store = new Store(findWorkspace()), on = new Online(store, APP, Scheduler.reader(store)); on.leads.telegram = new Telegram(store);
+    if (arg === 'pull') { const r = await on.leads.pull(); console.log(`${r.added} new leads, ${r.waiting} waiting.${r.problems.length ? ` Problem: ${r.problems.join(' ')}` : ''}`); }
+    else if (arg === 'setup' || arg === 'new-link') { if (arg === 'setup') on.leads.setup(); else on.leads.newLink(); console.log(`The private link is on the Leads page. Run "huntboard online publish" to make it work.`); }
+    else throw new Error('Use: huntboard leads setup, pull or new-link.');
   } else if (cmd === 'mcp') (await import('../src/mcp.js')).serveStdio(new Store(findWorkspace()));
   else if (cmd === 'status') {
     const st = new Store(findWorkspace()); const s = st.summary();

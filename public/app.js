@@ -68,11 +68,11 @@ function doc(text) {
   return box;
 }
 
-const PAGES = { today: ['Today', today], applications: ['Applications', applications], needs: ['Needs you', needs], outreach: ['Outreach', outreach], contracts: ['Contracts', contracts], companies: ['Companies', companies], insights: ['Insights', insights], schedule: ['Schedule', schedule], setup: ['AI setup', setup] };
+const PAGES = { today: ['Today', today], applications: ['Applications', applications], needs: ['Needs you', needs], leads: ['Leads', leads], outreach: ['Outreach', outreach], contracts: ['Contracts', contracts], companies: ['Companies', companies], insights: ['Insights', insights], schedule: ['Schedule', schedule], setup: ['AI setup', setup] };
 const route = () => { const [p, q] = location.hash.replace(/^#\/?/, '').split('?'); return { page: PAGES[p] ? p : 'today', q: new URLSearchParams(q) }; };
 
 function side() {
-  const cur = route().page, counts = { needs: openTasks().length, applications: S.applications.length };
+  const cur = route().page, counts = { needs: openTasks().length, leads: (S.leads ?? []).filter((l) => l.state === 'new').length, applications: S.applications.length };
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   const priv = document.documentElement.classList.contains('private');
   $('#side').replaceChildren(h('div', { class: 'brand' }, 'Huntboard'),
@@ -204,6 +204,33 @@ function needs() {
     h('section', null, h('ul', { class: 'list' }, tasks.map(taskItem))),
     h('section', null, h('h2', null, 'Applications that were never sent'), Object.entries(kinds).map(([k, [t, why]]) => { const xs = S.setAside.filter((x) => x.kind === k); return xs.length ? h('details', { style: 'margin:10px 0' }, h('summary', null, h('strong', null, `${t}: ${xs.length}`), h('span', { class: 'soft' }, ` ${why}`)), h('ul', { class: 'list', style: 'margin-top:8px' }, xs.map((x) => h('li', null, h('div', { class: 'when' }, fmt(x.date)), h('div', { class: 'grow' }, h('div', { class: 'strong pv', style: 'text-transform:capitalize' }, `${x.company.replace(/-/g, ' ')}: ${x.role}`), x.text ? h('details', { class: 'small' }, h('summary', null, 'Why it stopped'), h('div', { class: 'pv' }, doc(x.text))) : h('div', { class: 'soft small' }, x.title), out(x.url, 'Open link')))))) : null; })),
     done.length ? h('section', null, h('h2', null, 'Finished'), h('ul', { class: 'list' }, done.map(taskItem))) : null];
+}
+
+const GPT_TASK = (link) => `Find new jobs for me and send them to my board.
+
+1. Use my Huntboard leads tools. Call get_search_brief, then list_applications.
+2. Search the web for jobs that fit the brief and were posted in the last 3 days. Open each posting to make sure it is still open.
+3. Prefer the link on the company's own site (Greenhouse, Ashby, Lever, Workday and similar), not LinkedIn or Indeed.
+4. Call check_jobs, then call add_leads with only the new ones. Send at most 15, best first.
+5. Tell me what you sent, in one line per job.
+
+If the Huntboard tools are not available, read ${link}?view=jobs instead, and list the new jobs with their links so I can forward them.`;
+function leads() {
+  const xs = S.leads ?? [], G = [['new', 'Waiting to be reviewed'], ['applied', 'Applied'], ['skipped', 'Skipped']], n = xs.filter((l) => l.state === 'new').length, i = S.inbox;
+  const copy = (label, t) => h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(t).then(() => toast('Copied'), () => toast('Could not copy. Select the text instead.')) }, label);
+  return [head(n ? `${pl(n, 'job')} waiting to be reviewed` : 'No new leads', 'Jobs found by another assistant, such as ChatGPT. Your next run looks at these first and applies to the good ones.', false),
+    G.map(([s, t]) => { const g = xs.filter((l) => l.state === s); const list = () => h('ul', { class: 'list' }, g.map((l) => h('li', null, h('div', { class: 'grow' }, h('div', { class: 'strong pv' }, [l.company, l.role].filter(Boolean).join(': ') || new URL(l.url).hostname), h('div', { class: 'small' }, [l.location, l.pay, l.posted && `posted ${l.posted}`].filter(Boolean).join(', ')), (l.why || l.note) && h('div', { class: 'small' }, l.why || l.note), h('div', { class: 'soft small' }, `From ${l.source}, ${clock(l.received)}. `, out(l.url, 'Open the job'))),
+      h('div', { class: 'acts' }, s === 'new' ? h('button', { class: 'btn', onclick: act(`/api/lead/${l.id}`, { state: 'skipped', why: 'You skipped it.' }, 'Skipped') }, 'Skip') : s === 'skipped' ? h('button', { class: 'btn', onclick: act(`/api/lead/${l.id}`, { state: 'new' }, 'Moved back') }, 'Review it') : null))));
+      return g.length ? h('section', null, s === 'new' ? [h('h2', null, `${t}: ${g.length}`), list()] : h('details', null, h('summary', null, h('strong', null, `${t}: ${g.length}`)), list())) : null; }),
+    i && h('section', { class: 'setup-only' }, h('h2', null, 'Connect ChatGPT'), i.link ? [
+      h('p', null, 'In ChatGPT on the web, open Plugins, select the plus button, then Add custom MCP server. Paste this link and choose No authentication.'),
+      h('p', { style: 'margin:10px 0' }, copy('Copy private link', i.link)),
+      h('p', { class: 'soft small' }, 'Anyone with this link can see which jobs you applied to and add leads. They cannot see your answers, notes, contacts or resume, and cannot change anything else.'),
+      h('p', { style: 'margin-top:18px' }, 'Then make a scheduled task in ChatGPT with this text:'), h('pre', { style: 'white-space:pre-wrap' }, GPT_TASK('(your private link)')), copy('Copy task text', GPT_TASK(i.link)),
+      h('p', { style: 'margin-top:18px' }, h('button', { class: 'btn main', onclick: async () => { try { const r = await api('/api/leads/check', {}); toast(r.problems.length ? r.problems.join(' ') : `${pl(r.added, 'new lead')}`); await load(); } catch (e) { toast(e.message); } } }, 'Check for new leads now')),
+      h('p', { class: 'soft small' }, i.error ? `Last check had a problem. ${i.error}` : i.at ? `Last checked ${clock(i.at)}. It checks every hour.` : 'Not checked yet.')]
+      : h('p', null, 'First set up the online copy, then run "huntboard leads setup" and "huntboard online publish" in your job search folder.')),
+    S.telegram?.connected && h('p', { class: 'soft' }, `You can also send a job link to @${S.telegram.bot} on Telegram. It is added here.`)];
 }
 
 function outreach() {

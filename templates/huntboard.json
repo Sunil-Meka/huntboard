@@ -6,5 +6,6 @@
   "companyCaps": {},
   "companyNotes": {},
   "midLevelTarget": null,
-  "quietAfterDays": 14
+  "quietAfterDays": 14,
+  "leadBrief": "Describe the jobs another assistant should look for: titles, places, lowest pay, work authorization, and what to skip."
 }

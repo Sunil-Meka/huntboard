@@ -52,5 +52,12 @@ export class Telegram {
     try { await this.call(c.token, 'sendMessage', { chat_id: c.chat, text, link_preview_options: { is_disabled: true } }); if (c.error) this.save({ ...c, error: undefined }); }
     catch (e) { this.save({ ...c, error: e.message }); throw e; }
   }
+  // Links the person sent to the bot. Messages from anyone else are ignored.
+  async links() {
+    const c = this.config; if (!c?.chat) return [];
+    const got = await this.call(c.token, 'getUpdates', { offset: c.next ?? 0, limit: 100 });
+    if (got.length) this.save({ ...this.config, next: got.at(-1).update_id + 1 });
+    return [...new Set(got.filter((u) => u.message?.chat?.id === c.chat).flatMap((u) => { const m = u.message; return [...((m.text ?? m.caption ?? '').match(/https:\/\/[^\s<>"')\]]+/g) ?? []), ...[...(m.entities ?? []), ...(m.caption_entities ?? [])].map((e) => e.url).filter(Boolean)]; }).map((u) => u.replace(/[.,;:!?]+$/, '')))];
+  }
   off() { fs.rmSync(this.file, { force: true }); return this.state(); }
 }
