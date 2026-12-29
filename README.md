@@ -50,7 +50,7 @@ Another assistant can search on its own schedule and send jobs to your **Leads**
 
 1. Set up the online copy (above), then run `vercel blob create-store <name> --access private --yes` in `.huntboard/online`, `huntboard leads setup`, and `huntboard online publish`.
 2. Write `leadBrief` in `huntboard.json`: what to look for and what to skip.
-3. Open **Leads** and follow the steps for ChatGPT. The private link is an MCP server and also a webhook: `POST {"jobs":[{"url","company","role"}]}`.
+3. Open **Leads** and follow the steps for ChatGPT. The private link is an MCP server and also a webhook: `POST {"jobs":[{"url","company","role"}]}`, or open the link with `?url=…&company=…&role=…` to add one job.
 
 The link shows company, role, place, date and status of each application, and nothing else. The list is encrypted until someone opens that link, so treat it like a password. `huntboard leads new-link` followed by a publish replaces it. If you connected Telegram, job links you send to your bot become leads too.
 

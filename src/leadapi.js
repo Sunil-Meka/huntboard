@@ -52,6 +52,8 @@ export async function answer({ method, key, body, query = {} }, { open, inbox })
   if (method === 'GET') {
     if (query.inbox) return { status: 200, body: { batches: await inbox.list() } };
     if (query.view === 'jobs') { const b = brief(share); return { status: 200, body: `WHAT TO LOOK FOR\n${b.what_to_look_for}\n\nALREADY APPLIED (${b.applications_sent}, updated ${b.list_updated})\ndate | company | role | place | status\n${TOOLS[1].run(share, {}).applications}\n\nLEADS ALREADY SENT\n${share.leads.map((l) => `${l.company} | ${l.role} | ${l.state} | ${l.url}`).join('\n') || 'none'}\n` }; }
+    // For assistants that can only open links. Opening the same one twice is harmless: the board drops repeats.
+    if (query.url) { const r = await add(share, [query], inbox); return { status: 200, body: r.added.length ? `ADDED: ${r.added[0].company}, ${r.added[0].role}\n` : `NOT ADDED: ${r.refused[0].why}\n` }; }
     return { status: 405, body: { error: 'Use POST, or add ?view=jobs to read the list.' } };
   }
   if (method !== 'POST') return { status: 405, body: { error: 'Not allowed.' } };

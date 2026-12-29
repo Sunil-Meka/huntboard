@@ -141,9 +141,10 @@ test('the online inbox needs the private link, shares only the job list, and del
   const jobs = [{ url: 'https://j.co/1', company: 'Fresh', role: 'Dev' }, { url: 'https://j.co/2', company: 'Acme', role: 'Engineer' }, { url: 'bad', company: 'B', role: 'R' }];
   const r = JSON.parse((await rpc('add_leads', { jobs })).content[0].text); assert.deepEqual([r.added.length, r.refused.length], [1, 2]);
   assert.equal((await call({ body: { jobs: [{ url: 'https://j.co/3', company: 'Hook', role: 'Dev' }] } })).body.added.length, 1); assert.equal((await call({ body: { jobs: [] } })).status, 400);
+  const open = (q) => call({ method: 'GET', query: q }); assert.match((await open({ url: 'https://j.co/4', company: 'Link', role: 'Dev' })).body, /^ADDED/); assert.match((await open({ url: 'https://j.co/5', company: 'Acme', role: 'Engineer' })).body, /^NOT ADDED: Already applied/); assert.match((await open({ url: 'http://bad' })).body, /^NOT ADDED/);
   const { Leads } = await import('../src/leads.js');
   const l = new Leads(s, { site: () => 'https://b.example.app', http: async (url, o) => { assert.ok(url.includes(secret)); const x = await answer({ method: o.method ?? 'GET', key: secret, query: { inbox: '1' }, body: o.body && JSON.parse(o.body) }, deps); return { ok: x.status === 200, status: x.status, json: async () => JSON.parse(JSON.stringify(x.body)) }; } });
-  assert.equal((await l.pull()).added, 2); assert.equal(box.length, 0); assert.equal((await l.pull()).added, 0);
+  assert.equal((await l.pull()).added, 3); assert.equal(box.length, 0); assert.equal((await l.pull()).added, 0);
   const down = new Leads(s, { site: () => 'https://b.example.app', http: async (u) => { throw new Error(u); } }); assert.ok(!(await down.pull()).problems.join().includes(secret));
 });
 test('only links from the connected person become leads', async () => {
