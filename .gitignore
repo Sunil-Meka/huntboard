@@ -1,0 +1,4 @@
+node_modules
+.huntboard
+*.db
+.DS_Store

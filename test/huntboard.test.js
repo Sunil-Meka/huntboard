@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { EventEmitter } from 'node:events';
+import { Store } from '../src/store.js';
+import { handle, TOOLS } from '../src/mcp.js';
+import { serve } from '../src/server.js';
+import { Scheduler, DEFAULT_SCHEDULE, dueRuns, nextRun, buildCommand, validate } from '../src/scheduler.js';
+import { stageOf } from '../src/parse.js';
+import { makeDemo } from '../src/demo.js';
+
+const HEAD = '# T\n\n| # | Date | Company | Role | Location | Via | Status | Folder |\n|---|---|---|---|---|---|---|---|\n';
+const ROW = '| 1 | 2026-12-01 | Acme | Engineer | Atlanta, GA | Ashby | Submitted | [link](2026-12-01_acme/application.md) |\n';
+function space(rows = ROW) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-')); fs.mkdirSync(path.join(d, 'applications'));
+  fs.writeFileSync(path.join(d, 'applications/tracker.md'), `${HEAD}${rows}\n## Notes\n- keep me\n`);
+  fs.writeFileSync(path.join(d, 'huntboard.json'), '{"companyCap":2,"homePlaces":["Atlanta"]}');
+  return new Store(d);
+}
+const file = (s) => fs.readFileSync(s.tracker, 'utf8');
+
+test('status text maps to stages', () => {
+  for (const [t, s] of [['Submitted (screening)', 'submitted'], ['Rejected by 2026-12-09', 'rejected'], ['**Moving forward**: x', 'moving'], ['**Interview** 2026-12-30', 'interview'], ['Closed 2026-12-28 (limit)', 'closed'], ['Duplicate (same job)', 'duplicate']]) assert.equal(stageOf(t), s);
+});
+test('adding writes the tracker, keeps the notes, and refuses repeats and full companies', () => {
+  const s = space(); const add = (role, x) => s.addApplication({ company: 'Acme', role, location: 'Remote', via: 'Lever | odd', ...x });
+  assert.throws(() => add('engineer'), /Already applied/);
+  assert.equal(add('Designer').num, 2);
+  assert.throws(() => add('Writer'), /limit 2/);
+  assert.equal(add('Writer', { allow_over_cap: true }).num, 3);
+  assert.match(file(s), /\| 3 \|.*Lever \/ odd.*\n\n## Notes\n- keep me/);
+});
+test('first application works on an empty tracker', () => { const s = space(''); assert.equal(s.addApplication({ company: 'A', role: 'B', location: 'C', via: 'D' }).num, 1); assert.equal(s.summary().total, 1); });
+test('status change edits only its own row and makes a backup', () => {
+  const s = space(ROW + ROW.replace('| 1 |', '| 11 |').replace('Engineer', 'Other')); s.setStage(1, 'interview', 'Tue | 2 PM');
+  assert.match(file(s), /\| 1 \|.*\*\*Interview\*\*.*Tue \/ 2 PM/); assert.match(file(s), /\| 11 \|.*\| Submitted \|/);
+  assert.equal(fs.readdirSync(path.join(s.dataDir, 'backups')).length, 1);
+  assert.throws(() => s.setStage(1, 'hired'), /Unknown status/); assert.throws(() => s.setStage(99, 'offer'), /no application/);
+});
+test('edits made to the file by other tools show up, and a finished task stays finished', () => {
+  const s = space(); fs.writeFileSync(s.tracker, file(s).replace('Submitted', 'Rejected 2026-12-05')); s.sync();
+  assert.equal(s.get('select stage from applications').stage, 'rejected');
+  const t = s.putTask({ key: 'k', title: 'Call' }); s.closeTask(t.id); s.putTask({ key: 'k', title: 'Call them' });
+  assert.equal(s.get("select state from tasks where key='k'").state, 'done');
+});
+test('two assistants cannot work on one job', () => { const s = space(), j = { company: 'Zed', role: 'Dev', step: 'form filled' }; s.saveProgress(j, 'claude'); assert.throws(() => s.saveProgress(j, 'codex'), /working on this/); s.saveProgress(j, 'claude'); });
+test('assistant tools answer over MCP and report errors as results', () => {
+  const s = space(), me = {}; const call = (name, args) => handle(s, { id: 2, method: 'tools/call', params: { name, arguments: args } }, me);
+  handle(s, { id: 1, method: 'initialize', params: { clientInfo: { name: 'codex' } } }, me);
+  assert.equal(handle(s, { id: 1, method: 'tools/list' }, me).result.tools.length, TOOLS.length);
+  assert.equal(JSON.parse(call('get_overview').result.content[0].text).total, 1);
+  assert.equal(call('add_application', { company: 'X' }).result.isError, true);
+  assert.equal(handle(s, { method: 'notifications/initialized' }, me), null);
+});
+test('the server refuses other hosts, other origins and paths outside the app', async () => {
+  const s = space(), srv = await serve(s, 0), port = srv.address().port;
+  const req = (o, body) => new Promise((ok) => { const r = http.request({ port, host: '127.0.0.1', ...o }, (x) => { x.resume(); ok(x.statusCode); }); r.end(body); });
+  const post = (origin) => req({ method: 'POST', path: '/api/application/1', headers: { origin, 'content-type': 'application/json' } }, '{"note":"hi"}');
+  assert.equal(await req({ path: '/api/state' }), 200); assert.equal(await req({ path: '/api/state', headers: { host: 'evil.test' } }), 403);
+  assert.equal(await post('http://evil.test'), 403); assert.equal(await post(`http://127.0.0.1:${port}`), 200);
+  assert.equal(await req({ path: '/..%2f..%2fpackage.json' }), 404); srv.closeAllConnections(); srv.close();
+});
+
+const at = (h, m = 0) => new Date(2026, 11, 28, h, m); // a Monday
+const on = { ...DEFAULT_SCHEDULE, enabled: true, savedAt: +at(7) };
+test('runs come due on time, never before the schedule was saved, and late ones count as missed', () => {
+  assert.deepEqual(dueRuns(on, at(7, 59)), []); assert.equal(dueRuns(on, at(8, 1))[0].run.id, 'morning'); assert.equal(dueRuns(on, at(9, 30))[0].late, true);
+  assert.deepEqual(dueRuns({ ...on, savedAt: +at(12) }, at(12, 5)), []); assert.deepEqual(dueRuns({ ...on, enabled: false }, at(8, 1)), []);
+  assert.equal(nextRun(on, at(21)).id, 'morning');
+});
+test('settings are checked', () => { assert.throws(() => validate({ ...on, runs: [{ ...on.runs[0], target: 0 }] }), /1 to 50/); assert.throws(() => validate({ ...on, runs: [{ ...on.runs[0], days: [] }] }), /one day/); });
+test('nothing bypasses permissions unless the person allowed it', () => { assert.ok(!buildCommand(on, 'x')[1].includes('bypassPermissions')); assert.ok(buildCommand({ ...on, unattended: true }, 'x')[1].includes('bypassPermissions')); });
+test('a run starts once, respects the daily limit, counts what was sent and keeps the report', () => {
+  const s = space(), calls = []; const launch = (bin, args) => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.pid = 999999; calls.push(args); launch.c = c; return c; };
+  const k = new Scheduler(s, { launch, find: () => '/bin/x' }); k.save({ ...on, dailyLimit: 3 }); s.run("insert or replace into meta values('schedule',?)", JSON.stringify({ ...on, dailyLimit: 3 }));
+  k.tick(at(8, 1)); k.tick(at(8, 2)); assert.equal(calls.length, 1); assert.match(calls[0][1], /at most 3 /);
+  s.addApplication({ company: 'N', role: 'R', location: 'L', via: 'V' }); launch.c.stdout.emit('data', 'All done'); launch.c.emit('close', 0);
+  const r = k.state().history[0]; assert.equal(r.state, 'done'); assert.equal(r.submitted, 1); assert.equal(r.report, 'All done');
+  k.tick(at(8, 5)); assert.equal(calls.length, 1); k.tick(at(15)); assert.equal(k.state().history[0].state, 'missed');
+});
+test('the demo builds', () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-')); const fill = makeDemo(d), s = new Store(d); fill(s); assert.ok(s.summary().total > 50); });

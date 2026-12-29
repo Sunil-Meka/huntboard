@@ -1,0 +1,10 @@
+{
+  "title": "My job search",
+  "homeLabel": "Near home",
+  "homePlaces": ["Your City"],
+  "companyCap": 6,
+  "companyCaps": {},
+  "companyNotes": {},
+  "midLevelTarget": null,
+  "quietAfterDays": 14
+}

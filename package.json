@@ -1,0 +1,14 @@
+{
+  "name": "huntboard",
+  "version": "0.1.0",
+  "description": "A local job-search board that you and your AI assistant share.",
+  "type": "module",
+  "private": true,
+  "bin": { "huntboard": "bin/huntboard.js" },
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node bin/huntboard.js start",
+    "demo": "node bin/huntboard.js demo",
+    "test": "node --test test/*.test.js"
+  }
+}
