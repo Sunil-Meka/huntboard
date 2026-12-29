@@ -61,6 +61,10 @@ test('the server refuses other hosts, other origins and paths outside the app', 
   const post = (origin) => req({ method: 'POST', path: '/api/application/1', headers: { origin, 'content-type': 'application/json' } }, '{"note":"hi"}');
   assert.equal(await req({ path: '/api/state' }), 200); assert.equal(await req({ path: '/api/state', headers: { host: 'evil.test' } }), 403);
   assert.equal(await post('http://evil.test'), 403); assert.equal(await post(`http://127.0.0.1:${port}`), 200);
+  s.config.privateHost = 'mac.example.ts.net';
+  const far = (origin) => req({ method: 'POST', path: '/api/application/1', headers: { host: 'mac.example.ts.net', origin, 'content-type': 'application/json' } }, '{"note":"hi"}');
+  assert.equal(await req({ path: '/api/state', headers: { host: 'mac.example.ts.net' } }), 200); assert.equal(await req({ path: '/api/state', headers: { host: 'x.mac.example.ts.net' } }), 403);
+  assert.equal(await far('https://mac.example.ts.net'), 200); assert.equal(await far('https://evil.test'), 403);
   assert.equal(await req({ path: '/..%2f..%2fpackage.json' }), 404); srv.closeAllConnections(); srv.close();
 });
 

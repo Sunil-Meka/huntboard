@@ -34,14 +34,16 @@ export function serve(store, port, extra = {}, scheduler = null) {
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
     // Only answer to this computer's own names, so another website cannot reach the board through the browser.
-    const host = (req.headers.host ?? '').replace(/:\d+$/, '');
-    if (!['localhost', '127.0.0.1'].includes(host)) return json(403, { error: 'This board only answers on this computer.' });
+    // "privateHost" in huntboard.json adds one more name, for a private network such as Tailscale.
+    const host = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+    const remote = !!store.config.privateHost && host === store.config.privateHost.toLowerCase();
+    if (!remote && !['localhost', '127.0.0.1'].includes(host)) return json(403, { error: 'This board only answers on this computer.' });
     const url = new URL(req.url, 'http://localhost');
     const p = url.pathname;
     try {
       if (req.method === 'POST') {
         const origin = req.headers.origin;
-        if (origin !== `http://${req.headers.host}` || !(req.headers['content-type'] ?? '').startsWith('application/json')) return json(403, { error: 'Blocked: this request did not come from the board.' });
+        if (origin !== `${remote ? 'https' : 'http'}://${req.headers.host}` || !(req.headers['content-type'] ?? '').startsWith('application/json')) return json(403, { error: 'Blocked: this request did not come from the board.' });
         const x = await body(req);
         if (p.startsWith('/api/schedule') && extra.demo) return json(400, { error: 'Runs are turned off in the demo.' });
         if (p === '/api/schedule') return json(200, scheduler.save(x));

@@ -39,6 +39,9 @@ On the Schedule page you choose times, days, a target for each run and a daily l
 
 Check the terms of the job sites you use. Some do not allow automated activity and may limit your account.
 
+## Open it on your phone
+The board has no password, so never put it on the public internet. Use a private network instead: with Tailscale on both devices, run `tailscale serve --bg 4680`, then add `"privateHost": "<your-machine>.<your-tailnet>.ts.net"` to `huntboard.json` and restart the board. Any device on your private network can open and change it.
+
 ## Where things are
 - `applications/tracker.md`: the record of every application. Readable without the app.
 - `applications/<date>_<company>_<role>/`: answers, job description and resume for each one.
