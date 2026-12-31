@@ -1,4 +1,5 @@
-import { app, h, head, empty, field, pl, SHUT } from '../ui.js';
+import { app, h, head, empty, icon, mono, pl, SHUT } from '../ui.js';
+import { appNav } from './applications.js';
 
 export function companies() {
   const { config, applications } = app.S,
@@ -36,8 +37,21 @@ export function companies() {
             h(
               'td',
               null,
-              h('a', { class: 'pv strong', href: `#/applications?q=${encodeURIComponent(x.name)}` }, x.name),
-              x.note && h('div', { class: 'soft small' }, x.note),
+              h(
+                'div',
+                { class: 'who' },
+                mono(x.name),
+                h(
+                  'div',
+                  null,
+                  h(
+                    'a',
+                    { class: 'pv strong link plain', href: `#/applications?q=${encodeURIComponent(x.name)}` },
+                    x.name,
+                  ),
+                  x.note && h('div', { class: 'soft small' }, x.note),
+                ),
+              ),
             ),
             h(
               'td',
@@ -67,12 +81,21 @@ export function companies() {
       full ? `${pl(full, 'company', 'companies')} at the limit` : pl(all.length, 'company', 'companies'),
       `Recruiters see everything you send to their company, so the limit is ${config.companyCap} open applications each. A rejection frees a place.`,
     ),
+    appNav('companies'),
     h(
       'div',
       { class: 'filters' },
-      field(
-        'Find a company',
-        h('input', { type: 'search', id: 'find', oninput: (e) => draw(e.target.value) }),
+      h(
+        'div',
+        { class: 'finder' },
+        icon('search'),
+        h('input', {
+          type: 'search',
+          id: 'find',
+          'aria-label': 'Find a company',
+          placeholder: 'Find a company',
+          oninput: (e) => draw(e.target.value),
+        }),
       ),
     ),
     h(

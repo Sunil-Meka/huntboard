@@ -1,5 +1,6 @@
 import { app, api, h, head, act, clock, doc, dueText, fmt, out, pl, toast, LOCKED } from '../ui.js';
 import { openApp } from '../sheet.js';
+import { setNav } from './profile.js';
 
 const appLink = (a) => h('button', { class: 'link pv', onclick: () => openApp(a.num) }, a.company);
 let draft = null; // edits that are not saved yet
@@ -100,6 +101,7 @@ export function schedule() {
         'Scheduled runs',
         'Runs are turned off in the demo. On your own board, you choose the times and how many applications each run may send.',
       ),
+      setNav('schedule'),
     ];
   const s = app.S.schedule,
     d = (draft ??= structuredClone({
@@ -177,6 +179,7 @@ export function schedule() {
           : 'Set the times and targets below, then turn it on. Each run starts your assistant on this computer and sends real applications.',
       false,
     ),
+    LOCKED ? null : setNav('schedule'),
     run &&
       h(
         'div',

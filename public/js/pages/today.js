@@ -1,32 +1,89 @@
-import { app, h, pl, fmt, clock, dueText, time, out, act, change, doc, byNum, openTasks } from '../ui.js';
+import {
+  app,
+  h,
+  pl,
+  fmt,
+  clock,
+  dueText,
+  time,
+  out,
+  act,
+  change,
+  doc,
+  byNum,
+  openTasks,
+  icon,
+  mono,
+  svg,
+  STATIC,
+} from '../ui.js';
 import { nextMoves, weekProgress } from '../moves.js';
+import { city, cityLabel } from '../city.js';
 import { skyline } from '../skyline.js';
 import { openApp, downloadIcs, placeLink } from '../sheet.js';
 import { addInterview, addTask } from '../forms.js';
 import { runReport, runTitle } from './schedule.js';
 import { welcome } from './welcome.js';
 
-function move(m) {
+function button(m, small) {
+  if (['goal', 'leads', 'setup'].includes(m.kind))
+    return m.href ? h('a', { class: `btn ${small}`, href: m.href }, 'Open') : null;
+  if (m.kind === 'prepare')
+    return h('button', { class: `btn main ${small}`, onclick: () => openApp(m.num, 'Prepare') }, 'Prepare');
+  if (m.kind === 'date')
+    return h(
+      'button',
+      { class: `btn setup-only ${small}`, onclick: () => addInterview(m.num) },
+      'Add the date',
+    );
+  return h(
+    'button',
+    {
+      class: `btn setup-only ${small}`,
+      onclick:
+        m.kind === 'task'
+          ? act(`/api/task/${m.task}`, { state: 'done' }, 'Marked done')
+          : () => change('/api/move', { key: m.key }, 'Marked done'),
+    },
+    'Done',
+  );
+}
+const when = (m) =>
+  m.date &&
+  h(
+    'span',
+    { class: `due${m.date < app.S.today ? ' late' : ''}` },
+    dueText(m.date),
+    m.time && `, ${time(m.time)}`,
+  );
+// Pointing at a move lights up its floor in the city.
+const pointer = (m, c) =>
+  c && m.num ? { onmouseenter: () => c.show(m.num), onmouseleave: () => c.show(-1) } : {};
+
+const card = (m, c) => {
   const a = m.num && byNum(m.num);
-  const main =
-    m.kind === 'task'
-      ? h(
-          'button',
-          { class: 'btn', onclick: act(`/api/task/${m.task}`, { state: 'done' }, 'Marked done') },
-          'Done',
-        )
-      : m.kind === 'prepare'
-        ? h('button', { class: 'btn main', onclick: () => openApp(m.num, 'Prepare') }, 'Prepare')
-        : m.kind === 'date'
-          ? h('button', { class: 'btn', onclick: () => addInterview(m.num) }, 'Add the date')
-          : h(
-              'button',
-              { class: 'btn', onclick: () => change('/api/move', { key: m.key }, 'Marked done') },
-              'Done',
-            );
+  return h(
+    'article',
+    { class: `next${['prepare', 'offer'].includes(m.kind) ? ' lit' : ''}`, ...pointer(m, c) },
+    h('h3', { class: 'pv' }, m.title),
+    m.why && h('p', { class: 'soft small pv' }, m.why),
+    h(
+      'div',
+      { class: 'next-end' },
+      when(m) ||
+        (a && m.kind !== 'prepare'
+          ? h('button', { class: 'link small', onclick: () => openApp(a.num) }, 'See what you sent')
+          : h('span')),
+      button(m, 'small-btn'),
+    ),
+  );
+};
+function row(m, c) {
+  const a = m.num && byNum(m.num);
   return h(
     'li',
-    { class: m.kind === 'prepare' ? 'lit' : null },
+    pointer(m, c),
+    a && mono(a.company),
     h(
       'div',
       { class: 'grow' },
@@ -35,45 +92,52 @@ function move(m) {
       h(
         'div',
         { class: 'small links' },
-        m.date &&
-          h(
-            'span',
-            { class: `due${m.date < app.S.today ? ' late' : ''}` },
-            dueText(m.date),
-            m.time && `, ${time(m.time)}`,
-          ),
+        when(m),
         out(m.url, 'Open link'),
-        m.href && h('a', { href: m.href }, m.link),
-        a &&
-          m.kind !== 'prepare' &&
-          h('button', { class: 'link', onclick: () => openApp(a.num) }, `See ${a.company}`),
+        a && h('button', { class: 'link', onclick: () => openApp(a.num) }, `See ${a.company}`),
       ),
     ),
-    h('div', { class: 'acts setup-only' }, ['goal', 'leads'].includes(m.kind) ? null : main),
+    h('div', { class: 'acts' }, button(m, 'small-btn')),
   );
 }
 
 function goal() {
   const { sent, goal: target } = weekProgress(app.S);
   if (!target) return null;
-  const n = Math.min(target, 40);
+  const R = 34,
+    round = 2 * Math.PI * R,
+    part = Math.min(1, sent / target);
+  const ring = svg(
+    'svg',
+    { viewBox: '0 0 76 76', class: 'ring', role: 'img', 'aria-label': `${sent} of ${target} sent` },
+    svg('circle', { cx: 38, cy: 38, r: R }),
+    svg('circle', {
+      cx: 38,
+      cy: 38,
+      r: R,
+      class: `on${part >= 1 ? ' full' : ''}`,
+      transform: 'rotate(-90 38 38)',
+      'stroke-dasharray': round,
+      'stroke-dashoffset': round * (1 - part),
+      ...(sent ? {} : { opacity: 0 }),
+    }),
+    svg('text', { x: 38, y: 45 }, String(sent)),
+  );
   return h(
     'section',
-    { class: 'week' },
-    h('h2', null, 'This week'),
+    { class: 'box week' },
+    ring,
     h(
       'div',
-      { class: 'week-row', role: 'img', 'aria-label': `${sent} of ${target} sent` },
-      Array.from({ length: n }, (_, i) =>
-        h('i', { class: i < Math.round((Math.min(sent, target) / target) * n) ? 'on' : '' }),
+      null,
+      h('h2', null, 'This week'),
+      h(
+        'p',
+        { class: 'soft' },
+        sent >= target
+          ? `You reached your goal of ${target}.`
+          : `${target - sent} more to reach your goal of ${target}.`,
       ),
-    ),
-    h(
-      'p',
-      { class: 'small soft' },
-      sent >= target
-        ? `${sent} sent. You reached your goal of ${target}.`
-        : `${sent} of ${target} sent since Monday.`,
     ),
   );
 }
@@ -91,16 +155,80 @@ function headline() {
   return `${pl(n('submitted'), 'application')} out there.`;
 }
 
-export function today() {
+const COUNTS = [
+  ['go', 'Moving forward', ['assessment', 'moving', 'interview', 'offer']],
+  ['open', 'Waiting', ['submitted']],
+  ['shut', 'Closed', ['rejected', 'closed', 'duplicate']],
+];
+let only = null;
+function hero(c, moves, line) {
   const S = app.S;
-  if (!S.applications.length) return [welcome()];
-  const moves = nextMoves(S),
-    sc = S.schedule,
-    running = sc?.history.find((x) => x.state === 'running'),
-    last = sc?.history.find((x) => x.state !== 'running');
-  const waiting = S.applications.filter((a) => a.stage === 'submitted').length,
-    sent = S.applications.filter((a) => a.date === S.today).length;
-  const ahead = [
+  c.el.setAttribute('role', 'img');
+  c.el.setAttribute('aria-label', cityLabel());
+  c.filter(only);
+  const keys = COUNTS.map(([k, t, stages]) =>
+    h(
+      'button',
+      {
+        'aria-pressed': String(only === k),
+        onclick: () => {
+          only = only === k ? null : k;
+          keys.forEach((b, i) => b.setAttribute('aria-pressed', String(COUNTS[i][0] === only)));
+          c.filter(only);
+        },
+      },
+      h(
+        'b',
+        null,
+        h('i', { class: `win ${k}` }),
+        S.applications.filter((a) => stages.includes(a.stage)).length.toLocaleString(),
+      ),
+      t,
+    ),
+  );
+  const tool = (name, label, f) =>
+    h('button', { class: 'icon-btn', title: label, 'aria-label': label, onclick: f }, icon(name));
+  const walk = (by) => () => {
+    const at = c.walk(by);
+    earlier.disabled = at >= c.weeks - 1;
+    later.disabled = at <= 0;
+  };
+  const earlier = tool('back', 'Walk to an earlier week', walk(1)),
+    later = tool('front', 'Walk back to this week', walk(-1));
+  earlier.disabled = c.want.back >= c.weeks - 1;
+  later.disabled = c.want.back <= 0;
+  return h(
+    'section',
+    { class: 'hero', 'aria-label': 'Your job search' },
+    c.el,
+    h(
+      'div',
+      { class: 'hero-text' },
+      h('h1', { class: headline().length > 22 ? 'long' : null }, headline()),
+      h('p', null, line),
+    ),
+    h('div', { class: 'keys', role: 'group', 'aria-label': 'Show only' }, keys),
+    h(
+      'div',
+      { class: 'hero-tools', role: 'group', 'aria-label': 'Move around the city' },
+      earlier,
+      later,
+      tool('plus', 'Closer', () => c.zoom(1.25)),
+      tool('minus', 'Further away', () => c.zoom(0.8)),
+    ),
+    moves.length
+      ? h(
+          'div',
+          { class: 'dock' },
+          moves.slice(0, 3).map((m) => card(m, c)),
+        )
+      : h('div', { class: 'dock' }),
+  );
+}
+
+function coming() {
+  const S = app.S;
+  const xs = [
     ...S.interviews
       .filter((i) => i.on_date >= S.today && byNum(i.num))
       .map((i) => ({ d: i.on_date, t: i.at_time, i, a: byNum(i.num) })),
@@ -118,9 +246,71 @@ export function today() {
       text: os.length > 1 ? `${os.length} messages go out` : `Message goes out to ${os[0].org}`,
     })),
   ].sort((x, y) => `${x.d}${x.t}`.localeCompare(`${y.d}${y.t}`));
-  const reply = S.replies.at(-1);
+  return h(
+    'section',
+    { class: 'box' },
+    h('h2', null, 'Coming up'),
+    xs.length
+      ? h(
+          'ul',
+          { class: 'list' },
+          xs
+            .slice(0, 7)
+            .map((x) =>
+              h(
+                'li',
+                { class: x.i ? 'lit' : null },
+                h('div', { class: 'when' }, h('div', null, dueText(x.d)), x.t && h('div', null, time(x.t))),
+                x.i
+                  ? h(
+                      'div',
+                      { class: 'grow' },
+                      h(
+                        'button',
+                        { class: 'link plain strong pv', onclick: () => openApp(x.a.num, 'Prepare') },
+                        x.a.company,
+                      ),
+                      h('div', { class: 'small soft pv' }, [x.i.kind, x.i.who && ` with ${x.i.who}`]),
+                      h(
+                        'div',
+                        { class: 'small links' },
+                        /^https?:/.test(x.i.place) && placeLink(x.i.place),
+                        h(
+                          'button',
+                          { class: 'link', onclick: () => downloadIcs(x.i, x.a) },
+                          'Add to calendar',
+                        ),
+                      ),
+                    )
+                  : h('div', { class: 'grow pv' }, x.text),
+              ),
+            ),
+        )
+      : h('p', { class: 'soft' }, 'No dates yet. Interviews, due tasks and scheduled messages show up here.'),
+  );
+}
+
+export function today() {
+  const S = app.S;
+  if (!S.applications.length) return [welcome()];
+  const moves = nextMoves(S),
+    sc = S.schedule,
+    running = sc?.history.find((x) => x.state === 'running'),
+    last = sc?.history.find((x) => x.state !== 'running');
+  const sent = S.applications.filter((a) => a.date === S.today).length,
+    reply = S.replies.at(-1),
+    c = city();
+  const line = `${fmt(S.today, { weekday: 'long', month: 'long', day: 'numeric' })}. ${sent ? pl(sent, 'application') : 'Nothing'} sent today.${S.publishedAt ? ` Copied from your computer ${clock(S.publishedAt)}.` : ''}`;
+  const rest = moves.slice(c ? 3 : 0, c ? 10 : 7);
 
   return [
+    c ? hero(c, moves, line) : skyline(headline(), line),
+    S.demo &&
+      h(
+        'p',
+        { class: 'soft small', style: 'margin:-8px 0 26px' },
+        `This is a demo with invented companies. Click anything: ${STATIC ? 'changes stay on this page until you reload' : 'it is all thrown away when you stop it'}.`,
+      ),
     running &&
       h(
         'div',
@@ -148,87 +338,42 @@ export function today() {
           ),
         )
       : null,
-    skyline(
-      headline(),
-      `${fmt(S.today, { weekday: 'long', month: 'long', day: 'numeric' })}. ${pl(waiting, 'application')} waiting for an answer, ${sent || 'none'} sent today.${S.publishedAt ? ` Copied from your computer ${clock(S.publishedAt)}.` : ''}`,
-    ),
     h(
       'div',
       { class: 'two' },
       h(
-        'section',
-        null,
-        h(
-          'div',
-          { class: 'row-h' },
-          h('h2', null, 'Next moves'),
-          h('button', { class: 'btn setup-only', onclick: addTask }, 'Add a task'),
-        ),
-        moves.length
-          ? h('ul', { class: 'list' }, moves.slice(0, 7).map(move))
-          : h('p', { class: 'soft' }, 'Nothing is waiting for you.'),
-        moves.length > 7 &&
-          h('p', { class: 'more-link' }, h('a', { href: '#/needs' }, 'See everything that needs you')),
-      ),
-      h(
         'div',
         null,
-        goal(),
         h(
           'section',
           null,
-          h('h2', null, 'Coming up'),
-          ahead.length
-            ? h(
-                'ul',
-                { class: 'list' },
-                ahead
-                  .slice(0, 7)
-                  .map((x) =>
-                    h(
-                      'li',
-                      { class: x.i ? 'lit' : null },
-                      h(
-                        'div',
-                        { class: 'when' },
-                        dueText(x.d),
-                        x.t && h('div', { class: 'small' }, time(x.t)),
-                      ),
-                      x.i
-                        ? h(
-                            'div',
-                            { class: 'grow' },
-                            h(
-                              'button',
-                              { class: 'link plain strong pv', onclick: () => openApp(x.a.num, 'Prepare') },
-                              x.a.company,
-                            ),
-                            h('div', { class: 'small soft pv' }, [x.i.kind, x.i.who && ` with ${x.i.who}`]),
-                            h(
-                              'div',
-                              { class: 'small links' },
-                              /^https?:/.test(x.i.place) && placeLink(x.i.place),
-                              h(
-                                'button',
-                                { class: 'link', onclick: () => downloadIcs(x.i, x.a) },
-                                'Add to calendar',
-                              ),
-                            ),
-                          )
-                        : h('div', { class: 'grow pv' }, x.text),
-                    ),
-                  ),
-              )
-            : h(
-                'p',
-                { class: 'soft' },
-                'No dates yet. Interviews, due tasks and scheduled messages show up here.',
-              ),
+          h(
+            'div',
+            { class: 'row-h' },
+            h('h2', null, c && moves.length > 3 ? 'After that' : 'Next moves'),
+            h('button', { class: 'btn small-btn setup-only', onclick: addTask }, icon('plus'), 'Add a task'),
+          ),
+          h(
+            'div',
+            { class: 'sheetlist' },
+            rest.length
+              ? h(
+                  'ul',
+                  { class: 'list' },
+                  rest.map((m) => row(m, c)),
+                )
+              : h(
+                  'p',
+                  { class: 'soft', style: 'padding:14px 0' },
+                  moves.length ? 'That is everything for now.' : 'Nothing is waiting for you.',
+                ),
+          ),
+          h('p', { class: 'more-link small' }, h('a', { href: '#/needs' }, 'See everything that needs you')),
         ),
         last &&
           h(
             'section',
-            null,
+            { class: 'box' },
             h('h2', null, 'Latest run'),
             h('p', null, runTitle(last)),
             last.summary &&
@@ -242,14 +387,20 @@ export function today() {
         reply &&
           h(
             'section',
-            null,
+            { class: 'box' },
             h('h2', null, `Last reply check, ${fmt(reply.date)}`),
             h('div', { class: 'small pv' }, doc(reply.text)),
           ),
+      ),
+      h(
+        'div',
+        null,
+        goal(),
+        coming(),
         S.events.length
           ? h(
               'section',
-              null,
+              { class: 'box' },
               h('h2', null, 'Latest changes'),
               h(
                 'ul',

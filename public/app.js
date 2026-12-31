@@ -14,23 +14,34 @@ import { insights } from './js/pages/insights.js';
 import { profile } from './js/pages/profile.js';
 import { schedule, discard } from './js/pages/schedule.js';
 import { setup } from './js/pages/setup.js';
+import { assistant } from './js/pages/assistant.js';
 
 const PAGES = {
   today: ['Today', today],
   applications: ['Applications', applications],
   interviews: ['Interviews', interviews],
   leads: ['Saved jobs', leads],
-  needs: ['Needs you', needs],
   outreach: ['People', people],
+  insights: ['Insights', insights],
+  assistant: ['Assistant', assistant],
+  profile: ['Settings', profile],
+  needs: ['Needs you', needs],
   companies: ['Companies', companies],
   contracts: ['Contracts', contracts],
-  insights: ['Insights', insights],
-  profile: ['Profile and settings', profile],
   schedule: ['Scheduled runs', schedule],
-  setup: ['Assistants', setup],
+  setup: ['Connect AI', setup],
 };
-const SETUP = ['profile', 'schedule', 'setup'];
-const HIDDEN_ONLINE = ['profile', 'setup'];
+const MENU = ['today', 'applications', 'interviews', 'leads', 'outreach', 'insights'];
+const LOW = ['assistant', 'profile'];
+// Pages that are reached from another page light up that page in the menu.
+const PARENT = {
+  needs: 'today',
+  companies: 'applications',
+  contracts: 'applications',
+  schedule: 'profile',
+  setup: 'profile',
+};
+const HIDDEN_ONLINE = ['profile', 'setup', 'assistant'];
 const root = document.documentElement;
 if (LOCKED) {
   app.box = await import('./unlock.js');
@@ -59,16 +70,15 @@ function side() {
     applications: S.applications.length,
     interviews: next,
     leads: S.leads.filter((l) => l.state === 'new').length,
-    needs: openTasks().length,
+    today: openTasks().length,
   };
-  const dark = root.dataset.theme
-      ? root.dataset.theme === 'dark'
-      : matchMedia('(prefers-color-scheme: dark)').matches,
+  const dark = root.dataset.theme === 'dark',
     names = !root.classList.contains('private');
   const link = ([k, t]) =>
     h(
       'a',
-      { href: `#/${k}`, 'aria-current': k === page ? 'page' : null },
+      { href: `#/${k}`, 'aria-current': k === page ? 'page' : k === PARENT[page] ? 'true' : null },
+      icon(k),
       t,
       counts[k]
         ? h('span', { class: `n${k === 'interviews' ? ' lit' : ''}` }, counts[k].toLocaleString())
@@ -85,7 +95,7 @@ function side() {
         h(
           'span',
           { class: 'logo', 'aria-hidden': 'true' },
-          Array.from({ length: 6 }, () => h('i')),
+          Array.from({ length: 3 }, () => h('i')),
         ),
         'Huntboard',
       ),
@@ -110,16 +120,18 @@ function side() {
       h('span', null, 'Who is calling?'),
       h('kbd', null, '/'),
     ),
-    LOCKED
-      ? null
-      : h(
-          'button',
-          { class: 'btn main add', onclick: () => addApplication() },
-          icon('plus'),
-          'Add an application',
-        ),
-    h('nav', { 'aria-label': 'Pages' }, all.filter(([k]) => !SETUP.includes(k)).map(link)),
-    h('nav', { 'aria-label': 'Set up', class: 'low' }, all.filter(([k]) => SETUP.includes(k)).map(link)),
+    ...(LOCKED
+      ? []
+      : [
+          h(
+            'button',
+            { class: 'btn main add', onclick: () => addApplication() },
+            icon('plus'),
+            'Add application',
+          ),
+        ]),
+    h('nav', { 'aria-label': 'Pages' }, all.filter(([k]) => MENU.includes(k)).map(link)),
+    h('nav', { 'aria-label': 'Set up', class: 'low' }, all.filter(([k]) => LOW.includes(k)).map(link)),
     h(
       'div',
       { class: 'foot' },
@@ -133,7 +145,8 @@ function side() {
             side();
           },
         },
-        names ? 'Hide names' : 'Show names',
+        icon('eye'),
+        LOCKED ? 'Names' : names ? 'Hide names' : 'Show names',
       ),
       h(
         'button',
@@ -144,7 +157,8 @@ function side() {
             side();
           },
         },
-        dark ? 'Light' : 'Dark',
+        icon(dark ? 'sun' : 'moon'),
+        dark ? 'Day' : 'Night',
       ),
       LOCKED &&
         h(
@@ -155,6 +169,7 @@ function side() {
               location.reload();
             },
           },
+          icon('lock'),
           'Lock',
         ),
     ),
@@ -186,7 +201,7 @@ app.render = () => {
   const { page, q } = route();
   keepFocus($('#side'), side);
   keepFocus($('#main'), () => $('#main').replaceChildren(...PAGES[page][1](q).flat(3).filter(Boolean)));
-  if (app.S.demo)
+  if (app.S.demo && page !== 'today' && page !== 'assistant')
     $('#main').prepend(
       h(
         'p',

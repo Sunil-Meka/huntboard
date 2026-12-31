@@ -103,3 +103,8 @@ export function importDate(text, dayFirst = false) {
   const d = /\d{4}/.test(t) ? new Date(t) : NaN;
   return isNaN(d) ? null : calendarDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
+
+// The three looks a status can have: gold, blue and gray.
+export const GO = ['assessment', 'moving', 'interview', 'offer'];
+export const SHUT = ['rejected', 'closed', 'duplicate'];
+export const look = (s) => (GO.includes(s) ? 'go' : SHUT.includes(s) ? 'shut' : 'open');

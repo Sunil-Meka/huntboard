@@ -158,19 +158,17 @@ export const TOOLS = [
     {},
     [],
     (st) =>
-      st
-        .leads('new')
-        .map(({ id, url, company, role, location, pay, posted, note, source }) => ({
-          id,
-          url,
-          company,
-          role,
-          location,
-          pay,
-          posted,
-          note,
-          source,
-        })),
+      st.leads('new').map(({ id, url, company, role, location, pay, posted, note, source }) => ({
+        id,
+        url,
+        company,
+        role,
+        location,
+        pay,
+        posted,
+        note,
+        source,
+      })),
     true,
   ),
   tool(

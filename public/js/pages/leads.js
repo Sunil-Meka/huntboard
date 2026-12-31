@@ -1,4 +1,4 @@
-import { app, h, head, empty, pl, clock, out, act, toast, copyButton, change } from '../ui.js';
+import { app, h, head, empty, pl, clock, out, act, toast, copyButton, change, mono } from '../ui.js';
 import { addApplication, saveJob } from '../forms.js';
 
 const GPT_TASK = (link) => `Find new jobs for me and send them to my board.
@@ -16,6 +16,7 @@ function row(l) {
   return h(
     'li',
     null,
+    mono(l.company || name),
     h(
       'div',
       { class: 'grow' },
@@ -136,7 +137,7 @@ export function leads() {
       xs.length ? add : null,
     ),
     fresh.length
-      ? h('section', null, h('ul', { class: 'list' }, fresh.map(row)))
+      ? h('section', null, h('ul', { class: 'list sheetlist' }, fresh.map(row)))
       : empty(
           xs.length ? 'You looked at everything' : 'Nothing saved yet',
           'Found a job but not ready to apply? Save the link here so it does not get lost.',

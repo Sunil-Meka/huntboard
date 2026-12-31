@@ -1,4 +1,4 @@
-import { app, h, head, empty, pl, fmt, diff, out, act, doc, byNum } from '../ui.js';
+import { app, h, head, empty, pl, fmt, diff, out, act, doc, byNum, mono } from '../ui.js';
 import { openApp } from '../sheet.js';
 import { addPerson } from '../forms.js';
 
@@ -16,6 +16,7 @@ function row(o) {
     'li',
     { class: o.status === 'replied' ? 'lit' : null },
     h('div', { class: 'when' }, fmt(o.on_date)),
+    mono(o.person),
     h(
       'div',
       { class: 'grow' },
@@ -86,7 +87,12 @@ export function people() {
       const xs = S.outreach.filter((o) => o.status === s);
       if (s === 'scheduled') xs.reverse();
       return xs.length
-        ? h('section', null, h('h2', null, `${t}: ${xs.length}`), h('ul', { class: 'list' }, xs.map(row)))
+        ? h(
+            'section',
+            null,
+            h('h2', null, `${t}: ${xs.length}`),
+            h('ul', { class: 'list sheetlist' }, xs.map(row)),
+          )
         : null;
     }),
   ];

@@ -1,5 +1,6 @@
 import { app, h, head, fmt, pl, stage } from '../ui.js';
 import { openApp } from '../sheet.js';
+import { appNav } from './applications.js';
 
 export function contracts() {
   const xs = app.S.applications.filter((a) => a.track === 'contract'),
@@ -9,6 +10,7 @@ export function contracts() {
       `${pl(xs.length, 'contract')} applied to`,
       'Check this list before an agency sends you to a client. Two agencies sending you to the same client can lose you the job.',
     ),
+    appNav('contracts'),
     h(
       'div',
       { class: 'scroll' },

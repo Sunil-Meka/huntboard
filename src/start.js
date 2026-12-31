@@ -7,6 +7,7 @@ import { serve } from './server.js';
 import { Scheduler } from './scheduler.js';
 import { Telegram, reportText } from './telegram.js';
 import { Online } from './online.js';
+import { Ai } from './ai.js';
 
 const isFree = (port) =>
   new Promise((ok) => {
@@ -88,6 +89,7 @@ export async function start(store, { app, demo = false, port = null, open = fals
     scheduler,
     telegram,
     demo ? null : online.leads,
+    demo ? null : new Ai(store),
   );
 
   if (!demo) {

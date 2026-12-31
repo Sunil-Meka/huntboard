@@ -99,7 +99,7 @@ export function needs() {
       tasks.length ? add : null,
     ),
     tasks.length
-      ? h('section', null, h('ul', { class: 'list' }, tasks.map(task)))
+      ? h('section', null, h('ul', { class: 'list sheetlist' }, tasks.map(task)))
       : empty(
           'Nothing needs you right now',
           'Add a reminder for a coding test, a form to sign or a call to return.',

@@ -13,7 +13,10 @@ import {
   field,
   fmt,
   human,
+  GO,
+  SHUT,
   icon,
+  mono,
   out,
   pl,
   select,
@@ -150,6 +153,36 @@ function prepare(a) {
   );
 }
 
+// How far this one got, as a line of windows.
+function path(a) {
+  const met = a.interviews.length > 0,
+    ended = SHUT.includes(a.stage),
+    far = { submitted: 0, assessment: 1, moving: 1, interview: 2, offer: 3 }[a.stage] ?? (met ? 2 : 0);
+  const steps = [
+    ['Sent', fmt(a.date)],
+    ['Moved forward', ''],
+    ['Interview', a.interviews[0] ? fmt(a.interviews[0].on_date) : ''],
+    ended ? [STAGE[a.stage], a.decided_on ? fmt(a.decided_on) : ''] : ['Offer', ''],
+  ];
+  return h(
+    'ol',
+    { class: 'path', 'aria-label': 'Progress' },
+    steps.map(([t, d], i) => {
+      const on = i <= far || (ended && i === 3);
+      return h(
+        'li',
+        {
+          class: on
+            ? `on${ended && i === 3 ? ' shut' : i && (GO.includes(a.stage) || met) ? ' go' : ''}`
+            : '',
+        },
+        h('b', null, t),
+        d,
+      );
+    }),
+  );
+}
+
 const drafts = new Map(); // notes typed but not saved yet, by application
 export async function openApp(num, tab) {
   let a;
@@ -238,14 +271,26 @@ export async function openApp(num, tab) {
       h(
         'div',
         { class: 'sheet-head' },
-        h('div', null, h('h2', { class: 'pv', tabindex: -1 }, a.company), h('p', null, a.role)),
+        h(
+          'div',
+          { class: 'who' },
+          mono(a.company),
+          h(
+            'div',
+            null,
+            h('h2', { class: 'pv', tabindex: -1 }, a.company),
+            h('p', { class: 'soft' }, a.role),
+          ),
+        ),
         h(
           'div',
           { class: 'acts' },
+          !LOCKED && h('a', { class: 'btn', href: `#/assistant?about=${num}` }, icon('assistant'), 'Ask'),
           h('button', { class: 'btn setup-only', onclick: () => editApplication(a) }, 'Fix the details'),
           h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => d.close() }, icon('close')),
         ),
       ),
+      path(a),
       h(
         'div',
         { class: 'callcard' },

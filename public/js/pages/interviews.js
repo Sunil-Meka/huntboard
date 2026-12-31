@@ -1,4 +1,4 @@
-import { app, h, head, empty, fmt, time, dueText, byNum, pl, human, LOCKED, GO } from '../ui.js';
+import { app, h, head, empty, fmt, time, dueText, byNum, pl, human, mono, LOCKED, GO } from '../ui.js';
 import { openApp, downloadIcs, placeLink } from '../sheet.js';
 import { addInterview } from '../forms.js';
 
@@ -25,6 +25,7 @@ export function interviews() {
         h('div', { class: 'strong' }, i.on_date >= S.today ? dueText(i.on_date) : fmt(i.on_date)),
         h('div', null, time(i.at_time)),
       ),
+      mono(a.company),
       h(
         'div',
         { class: 'grow' },
@@ -58,7 +59,7 @@ export function interviews() {
           : 'When a company asks to talk, add it here. You will get a prep sheet with your own answers and the job description.',
         LOCKED ? null : add,
       ),
-    next.length ? h('section', null, h('ul', { class: 'list big' }, next.map(row))) : null,
+    next.length ? h('section', { class: 'sheetlist' }, h('ul', { class: 'list big' }, next.map(row))) : null,
     undated.length
       ? h(
           'section',
@@ -66,11 +67,12 @@ export function interviews() {
           h('h2', null, 'Waiting for a date'),
           h(
             'ul',
-            { class: 'list' },
+            { class: 'list sheetlist' },
             undated.map((a) =>
               h(
                 'li',
                 null,
+                mono(a.company),
                 h(
                   'div',
                   { class: 'grow' },
@@ -88,7 +90,12 @@ export function interviews() {
         )
       : null,
     past.length
-      ? h('section', null, h('h2', null, 'Done'), h('ul', { class: 'list big' }, past.map(row)))
+      ? h(
+          'section',
+          null,
+          h('h2', null, 'Done'),
+          h('div', { class: 'sheetlist' }, h('ul', { class: 'list big' }, past.map(row))),
+        )
       : null,
   ];
 }

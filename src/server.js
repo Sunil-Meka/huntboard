@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { readPosting } from './posting.js';
+import { connectClaude } from './connect.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TEMPLATE = path.join(PUBLIC, '..', 'templates', 'PROFILE.md');
@@ -15,7 +17,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
-export function serve(store, port, extra = {}, scheduler = null, telegram = null, leads = null) {
+export function serve(store, port, extra = {}, scheduler = null, telegram = null, leads = null, ai = null) {
   const clients = new Set();
   let version = store.get('pragma data_version').data_version;
   const push = () => {
@@ -70,7 +72,7 @@ export function serve(store, port, extra = {}, scheduler = null, telegram = null
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader(
       'content-security-policy',
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
     );
     // Only answer to this computer's own names, so another website cannot reach the board through the browser.
     // "privateHost" in huntboard.json adds one more name, for a private network such as Tailscale.
@@ -107,6 +109,44 @@ export function serve(store, port, extra = {}, scheduler = null, telegram = null
           const r = telegram.off();
           push();
           return json(200, r);
+        }
+        if (p === '/api/posting') return json(200, await readPosting(x.url));
+        if (p.startsWith('/api/ai')) {
+          if (extra.demo || !ai) return json(400, { error: 'The assistant is turned off in the demo.' });
+          if (p === '/api/ai/connect') {
+            const r = await ai.connect(x);
+            push();
+            return json(200, r);
+          }
+          if (p === '/api/ai/off') {
+            const r = ai.off();
+            push();
+            return json(200, r);
+          }
+          if (p === '/api/ai/models') return json(200, await ai.models());
+          if (p === '/api/ai/answer') return json(200, ai.answer(x.id, x.call, x.yes));
+          if (p === '/api/ai/chat') {
+            // One line of JSON for each step. Closing the page stops the model.
+            const stop = new AbortController();
+            res.on('close', () => stop.abort());
+            res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+            const send = (m) => {
+              if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(m)}\n`);
+              if (m.type === 'done') push();
+            };
+            try {
+              await ai.chat({ id: String(x.id), words: x.words, about: x.about }, send, stop.signal);
+            } catch (e) {
+              if (!stop.signal.aborted) send({ type: 'error', text: e.message });
+            }
+            return res.end();
+          }
+          return json(404, { error: 'Not found.' });
+        }
+        if (p === '/api/connect') {
+          if (extra.demo) return json(400, { error: 'Connecting is turned off in the demo.' });
+          connectClaude(store.root, extra.appDir);
+          return json(200, {});
         }
         if (p === '/api/leads/check') {
           if (!leads) return json(400, { error: 'Leads are turned off in the demo.' });
@@ -189,6 +229,7 @@ export function serve(store, port, extra = {}, scheduler = null, telegram = null
           schedule: scheduler?.state(),
           telegram: telegram?.state(),
           inbox: leads?.state(),
+          ai: extra.demo ? null : ai?.state(),
           ...extra,
         });
       if (p === '/api/where') return json(200, { workspace: store.root });

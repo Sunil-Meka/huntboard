@@ -1,4 +1,4 @@
-import { app, api, h, head, empty, field, toast, settled, STATIC } from '../ui.js';
+import { app, api, h, head, empty, field, toast, settled, subnav, STATIC } from '../ui.js';
 
 const HINT = {
   'Work authorization, and whether I need sponsorship': 'Forms ask this every time. Write it exactly.',
@@ -92,6 +92,17 @@ function settings() {
   );
 }
 
+export const setNav = (now) =>
+  subnav(
+    'Settings',
+    [
+      ['profile', 'Profile and rules'],
+      ['setup', 'Connect AI'],
+      ['schedule', 'Scheduled runs'],
+    ],
+    now,
+  );
+
 export function profile() {
   const box = h('div', null, h('p', { class: 'soft' }, 'Opening your profile…'));
   (async () => {
@@ -171,14 +182,12 @@ export function profile() {
     box.replaceChildren(form);
   })();
   return [
-    head(
-      'Profile and settings',
-      'Your assistant may only use facts written here. It must never make one up.',
-    ),
+    head('Settings', 'Your assistant may only use facts written here. It must never make one up.'),
+    setNav('profile'),
     STATIC &&
       h(
         'p',
-        { class: 'soft' },
+        { class: 'soft', style: 'margin-bottom:16px' },
         'In the demo, this profile belongs to an invented person and cannot be saved.',
       ),
     h('div', { class: 'stack' }, box, settings()),

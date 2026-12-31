@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { connectClaude } from '../src/connect.js';
 
 const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const HELP = `huntboard: see your whole job search in one place
@@ -59,17 +60,7 @@ function findWorkspace() {
 const store = async (root = findWorkspace()) => new (await import('../src/store.js')).Store(root);
 const quote = (p) => (/^[\w./:\\-]+$/.test(p) ? p : `"${p}"`);
 
-function connect(ws) {
-  const file = path.join(ws, '.mcp.json'),
-    bin = path.join(APP, 'bin/huntboard.js');
-  const cur = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-  cur.mcpServers = {
-    ...cur.mcpServers,
-    huntboard: { command: 'node', args: [bin, 'mcp', '--workspace', ws] },
-  };
-  fs.writeFileSync(file, `${JSON.stringify(cur, null, 2)}\n`);
-  return `codex mcp add huntboard -- node "${bin}" mcp --workspace "${ws}"`;
-}
+const connect = (ws) => connectClaude(ws, APP);
 
 const COMMANDS = {
   help: () => console.log(HELP),

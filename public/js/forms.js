@@ -80,12 +80,71 @@ const readFile = (file) =>
     r.readAsDataURL(file);
   });
 
+// Reads the posting behind a link and fills in what it finds. Works without any AI.
+function paste(start) {
+  const link = h('input', {
+      type: 'url',
+      name: 'url',
+      id: 'job-link',
+      placeholder: 'https://',
+      value: start.url ?? '',
+      'data-first': true,
+    }),
+    said = h('p', { class: 'soft', role: 'status', hidden: true }),
+    button = h('button', { class: 'btn', type: 'button' }, 'Fill it in');
+  const read = async () => {
+    const f = link.form;
+    if (!link.value.trim() || !link.reportValidity()) return link.focus();
+    button.disabled = true;
+    said.hidden = false;
+    said.className = 'soft';
+    said.textContent = 'Reading the posting…';
+    try {
+      const p = await api('/api/posting', { url: link.value });
+      const put = (name, v) => {
+        const i = f.elements[name];
+        if (i && v) i.value = v;
+        return !!(i && v);
+      };
+      const got = [
+        put('company', p.company) && 'company',
+        put('role', p.role) && 'job title',
+        put('location', p.location) && 'place',
+        put('pay', p.pay) && 'pay',
+        put('job_description', p.text) && 'job description',
+      ].filter(Boolean);
+      put('via', p.via);
+      said.textContent = `Found the ${new Intl.ListFormat('en').format(got)}. Check it before you save.${!f.elements.pay && p.pay ? ` Pay: ${p.pay}.` : ''}`;
+      (f.elements.company.value
+        ? f.elements.role.value
+          ? f.elements.location
+          : f.elements.role
+        : f.elements.company
+      ).focus();
+    } catch (e) {
+      said.className = 'bad';
+      said.textContent = e.message;
+    }
+    button.disabled = false;
+  };
+  button.addEventListener('click', read);
+  link.addEventListener('paste', () => setTimeout(read));
+  link.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      read();
+    }
+  });
+  return h('div', { class: 'paste' }, field('Paste the link to the job', link), button, said);
+}
+
 export function addApplication(start = {}) {
   const stages = Object.entries(STAGE).filter(([k]) => k !== 'duplicate');
   modal(
     'Add an application',
     form(
       [
+        paste(start),
         h(
           'div',
           { class: 'pair' },
@@ -95,7 +154,6 @@ export function addApplication(start = {}) {
               required: true,
               list: 'known-companies',
               value: start.company ?? '',
-              'data-first': true,
             }),
           ),
           field('Job title', input('role', { required: true, value: start.role ?? '' })),
@@ -136,10 +194,6 @@ export function addApplication(start = {}) {
             }),
           ),
           field('Status', select(stages, 'submitted', { name: 'stage' })),
-        ),
-        field(
-          'Link to the posting',
-          h('input', { type: 'url', name: 'url', placeholder: 'https://', value: start.url ?? '' }),
         ),
         h(
           'details',
@@ -375,16 +429,7 @@ export function saveJob() {
     'Save a job for later',
     form(
       [
-        field(
-          'Link to the posting',
-          h('input', {
-            type: 'url',
-            name: 'url',
-            required: true,
-            placeholder: 'https://',
-            'data-first': true,
-          }),
-        ),
+        paste({}),
         h(
           'div',
           { class: 'pair' },

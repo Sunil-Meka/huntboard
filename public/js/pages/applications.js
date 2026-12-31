@@ -2,7 +2,6 @@ import {
   app,
   h,
   head,
-  field,
   select,
   stage,
   lamp,
@@ -17,6 +16,9 @@ import {
   STAGE,
   GO,
   SHUT,
+  icon,
+  mono,
+  subnav,
 } from '../ui.js';
 import { openApp } from '../sheet.js';
 import { addApplication, addInterview, importSheet } from '../forms.js';
@@ -80,11 +82,24 @@ function table(shown, f, set) {
                 h(
                   'td',
                   null,
-                  h('button', { class: 'link plain strong pv', onclick: () => openApp(a.num) }, a.company),
-                  h('div', { class: 'small' }, a.role),
+                  h(
+                    'div',
+                    { class: 'who' },
+                    mono(a.company),
+                    h(
+                      'div',
+                      null,
+                      h(
+                        'button',
+                        { class: 'link plain strong pv', onclick: () => openApp(a.num) },
+                        a.company,
+                      ),
+                      h('div', { class: 'small soft' }, a.role),
+                    ),
+                  ),
                 ),
-                h('td', { class: 'hide-s' }, a.location),
-                h('td', { class: 'hide-s' }, a.source),
+                h('td', { class: 'hide-s small' }, a.location),
+                h('td', { class: 'hide-s small' }, a.source),
                 h('td', { class: 'nowrap' }, fmt(a.date)),
                 h(
                   'td',
@@ -165,21 +180,30 @@ function lanes(shown) {
               },
             },
             h(
-              'button',
-              {
-                class: 'link plain strong pv',
-                onclick: (e) => {
-                  e.stopPropagation();
-                  openApp(a.num);
-                },
-              },
-              a.company,
+              'div',
+              { class: 'who' },
+              mono(a.company),
+              h(
+                'div',
+                { class: 'grow' },
+                h(
+                  'button',
+                  {
+                    class: 'link plain strong pv',
+                    onclick: (e) => {
+                      e.stopPropagation();
+                      openApp(a.num);
+                    },
+                  },
+                  a.company,
+                ),
+                h('div', { class: 'small soft' }, a.role),
+              ),
             ),
-            h('div', { class: 'small' }, a.role),
             h(
               'div',
               { class: 'card-end small soft' },
-              h('span', null, quiet(a) ? `Quiet for ${diff(app.S.today, a.date)} days` : fmt(a.date)),
+              h('span', null, quiet(a) ? `Quiet ${diff(app.S.today, a.date)} days` : fmt(a.date)),
               select(
                 Object.entries(STAGE).filter(([k]) => k !== 'duplicate' || a.stage === k),
                 a.stage,
@@ -234,6 +258,18 @@ function download(rows) {
   toast(`${pl(rows.length, 'application')} downloaded`);
 }
 
+// Companies and contracts are other ways to look at the same applications.
+export const appNav = (now) =>
+  subnav(
+    'Applications',
+    [
+      ['applications', 'All applications'],
+      ['companies', 'By company'],
+      ...(app.S.applications.some((a) => a.track === 'contract') ? [['contracts', 'Contracts']] : []),
+    ],
+    now,
+  );
+
 export function applications(q) {
   const S = app.S,
     f = Object.fromEntries(q),
@@ -268,8 +304,15 @@ export function applications(q) {
     count.textContent = `${shown.length.toLocaleString()} of ${S.applications.length.toLocaleString()}`;
     body.replaceChildren(...[view === 'board' ? lanes(shown) : table(shown, f, set)].flat().filter(Boolean));
   }
-  const filter = (k, label, opts) =>
-    field(label, select([['', 'All'], ...opts], f[k] ?? '', { onchange: (e) => set(k, e.target.value) }));
+  const filter = (k, label, all, opts) =>
+    select([['', all], ...opts], f[k] ?? '', {
+      'aria-label': label,
+      class: f[k] ? 'set' : '',
+      onchange: (e) => {
+        e.target.classList.toggle('set', !!e.target.value);
+        set(k, e.target.value);
+      },
+    });
   const has = (k) => new Set(S.applications.map((a) => a[k])).size > 1;
   const show = (v) => () => {
     localStorage.setItem('view', v);
@@ -282,33 +325,43 @@ export function applications(q) {
       'Applications',
       'Open one to see exactly what you sent.',
       h('button', { class: 'btn setup-only', onclick: importSheet }, 'Import'),
-      h('button', { class: 'btn main setup-only', onclick: () => addApplication() }, 'Add an application'),
+      h(
+        'button',
+        { class: 'btn setup-only', onclick: () => addApplication() },
+        icon('link'),
+        'Paste a job link',
+      ),
     ),
+    appNav('applications'),
     h(
       'div',
       { class: 'filters' },
-      field(
-        'Search',
+      h(
+        'div',
+        { class: 'finder' },
+        icon('search'),
         h('input', {
           type: 'search',
           id: 'find',
+          'aria-label': 'Search',
+          placeholder: 'Search company, job, place or note',
           value: f.q ?? '',
           oninput: (e) => set('q', e.target.value),
         }),
       ),
-      filter('stage', 'Status', [
+      filter('stage', 'Status', 'Any status', [
         ['go', 'Any progress'],
         ['quiet', `Quiet ${S.config.quietAfterDays}+ days`],
         ...Object.entries(STAGE),
       ]),
-      filter('place', 'Place', Object.entries(placeNames())),
+      filter('place', 'Place', 'Any place', Object.entries(placeNames())),
       has('track') &&
-        filter('track', 'Type', [
+        filter('track', 'Type', 'Any type', [
           ['fulltime', 'Full-time'],
           ['contract', 'Contract'],
         ]),
       has('level') &&
-        filter('level', 'Level', [
+        filter('level', 'Level', 'Any level', [
           ['Mid-level', 'Mid-level'],
           ['Senior', 'Senior'],
         ]),
@@ -316,6 +369,7 @@ export function applications(q) {
         filter(
           'source',
           'Sent through',
+          'Sent anywhere',
           [...new Set(S.applications.map((a) => a.source))].sort().map((x) => [x, x]),
         ),
     ),
@@ -331,7 +385,7 @@ export function applications(q) {
         ].map(([v, t]) => h('button', { 'aria-pressed': String(v === view), onclick: show(v) }, t)),
       ),
       count,
-      h('button', { class: 'link', onclick: () => download(shown) }, 'Download as CSV'),
+      h('button', { class: 'link small', onclick: () => download(shown) }, 'Download as CSV'),
     ),
     body,
   ];

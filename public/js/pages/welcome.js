@@ -1,13 +1,13 @@
 import { app, h, STATIC, LOCKED } from '../ui.js';
+import { city } from '../city.js';
 import { addApplication, importSheet, saveJob } from '../forms.js';
-
-// An empty city block: the outline of what the board will become.
-const GHOST = [3, 5, 2, 6, 4, 7, 3, 8, 5, 6, 9, 4, 7, 10, 6, 8];
-const LIT = new Set(['5-2', '10-6', '13-3', '13-8']);
 
 export function welcome() {
   const S = app.S,
-    seen = Object.keys(S.assistants).length > 0;
+    seen = Object.keys(S.assistants).length > 0 || !!S.ai?.provider,
+    c = city(true);
+  c?.el.setAttribute('role', 'img');
+  c?.el.setAttribute('aria-label', 'An example city');
   const step = (done, title, text, ...actions) =>
     h(
       'li',
@@ -25,42 +25,36 @@ export function welcome() {
     { class: 'welcome' },
     h(
       'section',
-      { class: 'sky ghost' },
+      { class: `hero first${c ? '' : ' flat'}`, 'aria-label': 'Welcome' },
+      c?.el,
       h(
         'div',
-        { class: 'sky-text' },
-        h('h1', null, 'Your job search, as a city at night'),
+        { class: 'hero-text' },
+        h('h1', null, 'Build your way to an offer.'),
         h(
           'p',
           null,
-          'Every application adds a window. When a company answers, the light goes on. Add your first one to start building.',
+          'Every application you send adds a floor to your city. When a company answers, its floor lights up.',
         ),
         LOCKED
           ? null
           : h(
               'div',
               { class: 'acts' },
-              h('button', { class: 'btn main', onclick: () => addApplication() }, 'Add an application'),
-              h('button', { class: 'btn on-dark', onclick: importSheet }, 'Import a spreadsheet'),
-            ),
-      ),
-      h(
-        'div',
-        { class: 'city', style: '--w:15px', 'aria-hidden': 'true' },
-        GHOST.map((n, d) =>
-          h(
-            'div',
-            { class: 'day' },
-            h(
-              'div',
-              { class: 'tower', style: `grid-template-rows:repeat(${n},var(--w))` },
-              Array.from({ length: n * 2 }, (_, i) =>
-                h('i', { class: `win ${LIT.has(`${d}-${i}`) ? 'go' : 'open'}` }),
+              h(
+                'button',
+                { class: 'btn main', onclick: () => addApplication() },
+                'Add your first application',
               ),
+              h('button', { class: 'btn', onclick: importSheet }, 'Import a spreadsheet'),
             ),
-          ),
-        ),
       ),
+      c &&
+        h(
+          'p',
+          { class: 'small soft first-note' },
+          'This is an example city. Yours starts with your first application.',
+        ),
     ),
     h(
       'ol',
@@ -80,9 +74,9 @@ export function welcome() {
       ),
       step(
         seen,
-        'Connect an assistant, if you want one',
-        'Claude Code or Codex can look for jobs, prepare you for interviews and keep this board up to date. The board works fine without one.',
-        h('a', { class: 'btn', href: '#/setup' }, 'Connect an assistant'),
+        'Connect AI, if you want it',
+        'Paste a key from Claude or OpenAI, or connect Claude Code or Codex. It can judge jobs, prepare you for interviews and keep the board up to date.',
+        h('a', { class: 'btn', href: '#/setup' }, 'Connect AI'),
       ),
     ),
     STATIC

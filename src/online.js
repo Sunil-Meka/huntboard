@@ -94,7 +94,7 @@ export class Online {
               header('Referrer-Policy', 'no-referrer'),
               header(
                 'Content-Security-Policy',
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
               ),
             ],
           },

@@ -1,5 +1,5 @@
 // "Who is calling?" Press / or Ctrl+K anywhere, type a few letters, and see what you sent them.
-import { app, h, $, STAGE, stage, fmt, go, LOCKED } from './ui.js';
+import { app, h, $, STAGE, stage, fmt, go, icon, mono, LOCKED } from './ui.js';
 import { openApp } from './sheet.js';
 import { addApplication, addInterview, saveJob, addTask, importSheet } from './forms.js';
 
@@ -58,6 +58,7 @@ export function openPalette(pages) {
       ...apps.map((a) => ({
         run: () => openApp(a.num),
         el: [
+          mono(a.company),
           h(
             'div',
             { class: 'grow' },

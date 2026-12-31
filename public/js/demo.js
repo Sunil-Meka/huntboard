@@ -123,6 +123,10 @@ export async function answer(path, x) {
     if (kind === 'application') return detail(n);
     if (kind === 'profile') return file('profile');
   }
+  need(
+    kind !== 'posting',
+    'The online demo cannot open other websites. On your own board, this fills in the form.',
+  );
   if (kind === 'application' && !id) return addApplication(x);
   if (kind === 'application') {
     const a = state.applications.find((i) => i.num === n);
