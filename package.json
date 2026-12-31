@@ -1,14 +1,31 @@
 {
   "name": "huntboard",
-  "version": "0.1.0",
-  "description": "A local job-search board that you and your AI assistant share.",
+  "version": "0.2.0",
+  "description": "See your whole job search in one place. Local, private, and shared with your AI assistant.",
   "type": "module",
   "private": true,
-  "bin": { "huntboard": "bin/huntboard.js" },
-  "engines": { "node": ">=22.13" },
+  "bin": {
+    "huntboard": "bin/huntboard.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node bin/huntboard.js start",
     "demo": "node bin/huntboard.js demo",
-    "test": "node --test test/*.test.js"
-  }
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sunil-Meka/huntboard.git"
+  },
+  "homepage": "https://sunil-meka.github.io/huntboard/",
+  "files": [
+    "bin",
+    "src",
+    "public",
+    "templates",
+    "cloud"
+  ]
 }
