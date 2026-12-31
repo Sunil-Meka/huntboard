@@ -1,3 +1,2 @@
-const saved = localStorage.getItem('theme');
-if (saved) document.documentElement.dataset.theme = saved;
+document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'dark';
 if (localStorage.getItem('private') === '1') document.documentElement.classList.add('private');

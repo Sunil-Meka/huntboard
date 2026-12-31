@@ -1,16 +1,20 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Huntboard</title>
-<link rel="icon" href="icon.svg"><link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="description" content="Your job search as a living city. Every application is a floor. When a company answers, the lights come on.">
+<meta name="theme-color" content="#070a13">
+<link rel="icon" href="icon.svg"><link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css"><script src="theme.js"></script><script type="module" src="app.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header id="side"></header>
-<main id="main" tabindex="-1"><p class="empty">Opening your board…</p></main>
+<main id="main" tabindex="-1"><p class="soft">Opening your board…</p></main>
 <dialog id="sheet" aria-label="Application details"></dialog>
-<div id="toast" role="status" aria-live="polite"></div>
-<div id="tip" aria-hidden="true"></div>
+<dialog id="modal" aria-labelledby="modal-title"></dialog>
+<dialog id="palette" aria-label="Find an application or a command"></dialog>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<div id="tip" aria-hidden="true" hidden></div>
 </body></html>
