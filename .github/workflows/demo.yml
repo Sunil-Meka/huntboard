@@ -21,13 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "${{ matrix.node }}" }
       - run: npm test
-  build:
-    needs: test
+  build: # runs the tests itself, so a long queue for one system does not hold back the demo
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      - run: npm test
       - run: node bin/huntboard.js export-demo site
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
