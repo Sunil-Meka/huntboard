@@ -1,6 +1,6 @@
 {
   "name": "huntboard",
-  "version": "0.2.0",
+  "version": "2.0.0",
   "description": "See your whole job search in one place. Local, private, and shared with your AI assistant.",
   "type": "module",
   "private": true,
