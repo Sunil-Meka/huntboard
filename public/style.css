@@ -2534,3 +2534,13 @@ body.locked #side {
     transition: none !important;
   }
 }
+
+/* The online copy has a third button here. */
+.foot:has(> :nth-child(3)) button {
+  padding-inline: 5px;
+  gap: 6px;
+}
+.foot:has(> :nth-child(3)) {
+  gap: 0;
+  justify-content: space-between;
+}
