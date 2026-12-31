@@ -121,7 +121,17 @@ export class Store {
     this.dataDir = path.join(this.root, '.huntboard');
     fs.mkdirSync(this.dataDir, { recursive: true });
     this.db = new DatabaseSync(path.join(this.dataDir, 'huntboard.db'));
-    this.db.exec('pragma busy_timeout=8000; pragma journal_mode=wal;');
+    this.db.exec('pragma busy_timeout=8000');
+    // SQLite does not wait here by itself when two programs open a new database at the same moment.
+    for (let tries = 0; ; tries++) {
+      try {
+        this.db.exec('pragma journal_mode=wal');
+        break;
+      } catch (e) {
+        if (e.errcode !== 5 || tries > 200) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 20);
+      }
+    }
     this.tx(() => this.db.exec(SCHEMA));
     this.sync();
   }

@@ -11,7 +11,7 @@ export function plan(applications, today) {
     if (realDate(a.date) && a.date <= today) by.set(a.date, [...(by.get(a.date) ?? []), a]);
   const monday = weekStart(today),
     most = Math.max(1, ...[...by.values()].map((x) => x.length)),
-    tall = Math.min(0.52, Math.max(0.13, 13 / most)),
+    tall = Math.min(0.52, 11.5 / most),
     floors = [];
   let weeks = 1;
   for (const [d, apps] of [...by].sort(([a], [b]) => a.localeCompare(b))) {

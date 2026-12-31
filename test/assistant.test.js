@@ -374,4 +374,10 @@ test('the city has one floor for each application', () => {
   assert.ok(p.floors[1].y > p.floors[0].y && p.floors[2].x > p.floors[0].x);
   assert.equal(p.weeks, 1);
   assert.equal(plan([], '2026-12-31').floors.length, 0);
+  // The busiest day still fits on the screen.
+  const busy = plan(
+    Array.from({ length: 200 }, (_, i) => ({ ...apps[0], num: i + 1 })),
+    '2026-12-31',
+  );
+  assert.ok(busy.floors.at(-1).y + busy.tall < 12);
 });
